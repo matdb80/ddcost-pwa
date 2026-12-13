@@ -13,6 +13,7 @@ import { eq, and, desc, lt, inArray, or } from "drizzle-orm";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import {quoteSearchMatcher} from "./quote-search";
+import {quoteSearchCandidates} from "./quote-search-index";
 import { quotes, productGroups, type Quote } from "@db/schema";
 import {parseIncompleteQuote,quoteIsDraft} from "../src/lib/quote-draft-state";
 import {latestCompletedQuotePerRoot,readQuoteOutcome,summarizeQuoteOutcomes} from "../src/lib/quote-outcomes";
@@ -113,15 +114,16 @@ export const quoteRouter = createRouter({
 
       if (search) {
         const matches = quoteSearchMatcher(search);
+        const candidates = quoteSearchCandidates(search);
         const found: Quote[] = [];
         // Scan newest-first in bounded pages, including documents before the first 500.
         let cursor: Pick<Quote, "createdAt" | "id"> | undefined;
         const pageSize = 100;
         while (found.length < input.limit) {
-          const page: Quote[] = await db.select().from(quotes).where(cursor && or(
+          const page: Quote[] = await db.select().from(quotes).where(and(candidates, cursor && or(
             lt(quotes.createdAt, cursor.createdAt),
             and(eq(quotes.createdAt, cursor.createdAt), lt(quotes.id, cursor.id))
-          )).orderBy(desc(quotes.createdAt), desc(quotes.id)).limit(pageSize);
+          ))).orderBy(desc(quotes.createdAt), desc(quotes.id)).limit(pageSize);
           for (const quote of page) {
             if (matches(quote)) found.push(quote);
             if (found.length === input.limit) break;

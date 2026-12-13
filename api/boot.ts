@@ -22,6 +22,7 @@ import { activateNov09Staging } from "./staging-nov09-release";
 import { downloadBackup } from "./backup";
 import { runStagingF3Release } from "./staging-f3-release";
 import { previewLegacyImport, commitLegacyImport } from "./legacy-import";
+import {prepareStagingQuoteSearch} from "./staging-quote-search-release";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -107,5 +108,6 @@ if (env.isProduction) {
   const port = parseInt(process.env.PORT || "3000");
   serve({ fetch: app.fetch, port }, () => {
     console.log(`Server running on http://localhost:${port}/`);
+    if (process.env.DDCOST_STAGING_QUOTE_SEARCH_ACTION === "prepare-and-test") void prepareStagingQuoteSearch();
   });
 }
