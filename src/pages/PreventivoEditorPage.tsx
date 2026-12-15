@@ -20,7 +20,7 @@ import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react
 import Layout from "@/components/Layout";
 import FormulaTooltip from "@/components/FormulaTooltip";
 import { trpc } from "@/providers/trpc";
-import { ArrowLeft, Plus, Save, Trash2, Calculator, Pencil, Copy, FileText, Mail } from "lucide-react";
+import { ArrowLeft, Plus, Save, Trash2, Calculator, Pencil, Copy, FileText, Mail, FilePlus2, FilePenLine, EyeOff } from "lucide-react";
 import QuoteProductOrder from "@/components/QuoteProductOrder";
 import { formatQuoteForCopy } from "@/lib/quote-copy";
 import { CUSTOM_PRODUCTS_NOTE } from "@/lib/quote-print-language";
@@ -149,6 +149,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     try{window.localStorage.setItem(MOBILE_VIEW_KEY,active?"1":"0");}
     catch{/* Keep the current choice if storage is unavailable. */}
   };
+  const [noticeArea, setNoticeArea] = useState<HTMLDivElement | null>(null);
   const [baseline, setBaseline] = useState("");
   const [originalJson, setOriginalJson] = useState("");
   const [ralUpgradeNotice,setRalUpgradeNotice]=useState(false);
@@ -732,9 +733,24 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       setError(err instanceof Error ? err.message : "Conversione non riuscita");
     }
   };
-  const pdfLanguageSettings=<label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-    <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={doc.pdf_in_inglese===true} disabled={locked}
-      onChange={e=>update("pdf_in_inglese",e.target.checked)}/> <span aria-hidden="true" className="text-base leading-none">🇬🇧</span> Elabora diciture preventivo in inglese
+  const quantityField=(p:Product,index:number,top:boolean)=>{
+    const empty=p.quantita===""||p.quantita==null;
+    const suggested=suggestedProductValue(p,"quantita");
+    return <label className="flex min-w-0 flex-col gap-1 text-xs">
+      <span className={top?"flex min-h-7 items-center font-medium":"font-medium text-slate-600"}>Quantità</span>
+      <QuoteNumericInput kind="decimal" optional syncEmpty disabled={locked}
+        id={`quote-product-${index}-quantita${top?"-top":""}`}
+        aria-label={top?"Quantità prima del codice":"Quantità"}
+        className={compactInputClass+" "+(empty?"quote-quantity-attention":suggested?suggestedInputClass:normalInputClass)}
+        title={empty?"Inserisci la quantità del nuovo lotto":suggested?suggestedHint:"Quantità (pezzi)"}
+        placeholder={empty?(top?"Pezzi":"Inserisci la quantità"):undefined}
+        value={p.quantita??null} onChange={value=>updateProduct(index,"quantita",value)}/>
+    </label>;
+  };
+  const saveLabel=isSavedDraft?"Completa preventivo":isNew?"Salva preventivo":"Salva nuova versione";
+  const pdfLanguageSettings=<label title="Elabora diciture preventivo in inglese" className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+    <input type="checkbox" aria-label="Elabora diciture preventivo in inglese" className="h-4 w-4 accent-emerald-600" checked={doc.pdf_in_inglese===true} disabled={locked}
+      onChange={e=>update("pdf_in_inglese",e.target.checked)}/> <span aria-hidden="true" className="text-base leading-none">🇬🇧</span> <span className="quote-language-label">Elabora diciture preventivo in inglese</span>
   </label>;
   return <Layout mobileWizard={wizardMode}>
     <div className={wizardMode?"w-full min-w-0":"w-full max-w-screen-2xl mx-auto space-y-5 pb-10"}>
@@ -811,8 +827,8 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
         />
       ) : (
         <>
-      {/* Keep the total, toolbar and identity fields in one compact sticky header. */}
-      <div className="quote-editor-header sticky top-0 z-30 -mx-2 mb-4 max-h-[50vh] overflow-y-auto rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md space-y-2">
+      {/* Only the controls and total stay pinned as the product list scrolls. */}
+      <div className="flex items-center justify-between">
         <div className="flex min-w-0 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
             <div className="flex min-w-0 items-center gap-2">
@@ -825,65 +841,66 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               Visualizzazione cellulare (Wizard)
             </label>
           </div>
-          <div className="min-w-0 shrink-0 max-w-[50%]">
-            <QuoteTotal value={preview?.totale_finale ?? preview?.totale}/>
-          </div>
         </div>
-        <div className="quote-header-toolbar">
-          <div className="quote-header-tools flex min-w-0 flex-wrap items-start content-start gap-2 text-xs [&_button]:h-9 [&_button]:items-center [&_button]:justify-center [&_button]:whitespace-nowrap [&_button]:px-2 [&_button]:py-1.5">
+      </div>
+      <div className="quote-editor-header z-30 -mx-2 rounded-xl border border-slate-200 bg-white p-2 shadow-md md:sticky md:top-0">
+        <div className="quote-header-toolbar flex min-w-0 flex-wrap items-center gap-1 md:flex-nowrap">
+          <div className="quote-header-tools flex min-w-0 flex-wrap items-center gap-1 text-xs md:flex-nowrap">
             {!locked && <button type="button" onClick={()=>update("prodotti",[...doc.prodotti,{...blankProduct(),nero_standard_goffrato:allStandardBlackTextured(doc.prodotti)}],true)}
               className="border border-emerald-600 text-emerald-700 rounded flex gap-2"
-              title="Aggiungi prodotto senza scorrere fino alla sezione prodotti">
-              <Plus size={16}/> Aggiungi prodotto
+              aria-label="Aggiungi prodotto" title="Aggiungi prodotto">
+              <Plus size={16}/> <span className="action-caption primary-caption">Aggiungi prodotto</span>
             </button>}
-            <QuoteAttachments key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/>
-            <button type="button" onClick={copyQuote}
+            <QuoteAttachments noticeArea={noticeArea} key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/>
+            <button type="button" onClick={copyQuote} title="Copia per email / documento" aria-label="Copia per email / documento"
               className="border border-emerald-600 text-emerald-700 rounded flex gap-2">
-              <Copy size={16}/> Copia per email / documento
+              <Copy size={16}/> <span className="action-caption">Copia</span>
             </button>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
+            {pdfLanguageSettings}
             <button type="button" onClick={exportCustomerPdf} disabled={!canExportPdf || pdfBusy}
               className="flex h-9 w-full items-center justify-center gap-2 rounded border border-slate-300 px-2 text-xs text-slate-700 disabled:opacity-40"
-              title="Esporta il documento con i soli dati destinati al cliente">
-              <FileText size={16}/> Esporta PDF cliente
+              aria-label="Esporta PDF cliente" title="Esporta PDF cliente">
+              <FileText size={16}/> <span className="action-caption primary-caption">Esporta PDF cliente</span>
             </button>
             <button type="button" onClick={emailCustomerPdf} disabled={!canExportPdf || pdfBusy}
               className="flex h-9 w-full items-center justify-center gap-2 rounded border border-emerald-600 px-2 text-xs text-emerald-700 disabled:opacity-40"
-              title="Apre la stampa e richiede l'apertura della posta. Salva il PDF e allegalo manualmente prima di inviare">
-              <Mail size={16}/> Prepara email (PDF da allegare)
+              aria-label="Prepara email (PDF da allegare)" title="Prepara email (PDF da allegare)">
+              <Mail size={16}/> <span className="action-caption primary-caption">Prepara email</span>
             </button>
             <label className="flex h-9 w-full cursor-pointer items-center gap-2 rounded border border-slate-200 px-2 text-xs font-medium leading-4"
               title="Nascondi totale documento nel PDF cliente">
               <input type="checkbox" className="h-4 w-4 shrink-0 accent-emerald-600"
                 aria-label="Nascondi totale documento nel PDF cliente"
                 checked={hideDocumentTotalInPdf} onChange={e=>setHideDocumentTotalInPdf(e.target.checked)}/>
-              Nascondi totale nel PDF cliente
+              <EyeOff size={15} aria-hidden="true"/><span className="action-caption">Nascondi totale PDF</span>
             </label>
-          </div>
-          <div className="grid grid-cols-2 content-start gap-1 text-sm" data-testid="quote-primary-actions">
-            {locked ? <button type="button" disabled={copyingProduct} className="col-span-2 flex h-9 items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={() => setReadOnly(false)}>{copyingProduct?"Copia in corso…":<><Pencil size={16}/> Modifica</>}</button>
+          <div className="flex flex-wrap items-center gap-1 md:flex-nowrap" data-testid="quote-primary-actions">
+            {locked ? <button type="button" disabled={copyingProduct} title="Modifica" className="col-span-2 flex h-9 items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={() => setReadOnly(false)}>{copyingProduct?"Copia in corso…":<><Pencil size={16}/> Modifica</>}</button>
             : <>
-              <button type="button" className="flex h-9 items-center justify-center gap-2 rounded border px-2" onClick={() => { try { setDoc(calculateQuote(doc)); setDirtyCalculation(false); setError(""); } catch(e) { setError(e instanceof Error ? e.message : "Errore ricalcolo"); } }}><Calculator size={16}/> Ricalcola</button>
+              <button type="button" aria-label="Ricalcola" title="Ricalcola" className="flex h-9 items-center justify-center gap-2 rounded border px-2" onClick={() => { try { setDoc(calculateQuote(doc)); setDirtyCalculation(false); setError(""); } catch(e) { setError(e instanceof Error ? e.message : "Errore ricalcolo"); } }}><Calculator size={16}/> <span className="action-caption">Ricalcola</span></button>
               <button type="button" disabled={draftSaving || overwrite.isPending || revise.isPending || !unsavedChanges} onClick={()=>void saveDraftOnly()}
-                className="h-9 rounded border border-emerald-600 px-2 font-medium text-emerald-700 disabled:opacity-40">
-                {draftSaving?"Salvataggio...":"Salva bozza"}
+                title="Salva bozza" aria-label={draftSaving?"Salvataggio...":"Salva bozza"}
+                className="flex h-9 items-center gap-1 rounded border border-emerald-600 px-2 font-medium text-emerald-700 disabled:opacity-40">
+                <FilePenLine size={16}/> <span className="save-caption">{draftSaving?"Salvataggio...":"Salva bozza"}</span>
               </button>
               <button type="button" disabled={create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving || (!isNew && !changed && !isSavedDraft)}
-                className="col-span-2 flex h-9 w-full items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={()=>void save()}>
-                <Save size={16}/> {isSavedDraft?"Completa preventivo":isNew?"Salva preventivo":"Salva nuova versione"}
+                title={saveLabel} aria-label={saveLabel} className="col-span-2 flex h-9 w-full items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={()=>void save()}>
+                <FilePlus2 size={16}/> <span className="save-caption">{saveLabel}</span>
               </button>
               {!isNew && !isSavedDraft && <button type="button"
                 disabled={overwrite.isPending || revise.isPending || draftSaving || !changed}
-                className="col-span-2 flex min-h-9 items-center justify-center gap-2 rounded bg-sky-700 px-2 py-1 text-xs text-white disabled:opacity-40"
+                title="Salva e sovrascrivi versione attuale" aria-label="Salva e sovrascrivi versione attuale" className="col-span-2 flex min-h-9 items-center justify-center gap-2 rounded bg-sky-700 px-2 py-1 text-xs text-white disabled:opacity-40"
                 onClick={()=>void save("overwrite")}>
-                <Save size={16} className="shrink-0"/> Salva e sovrascrivi versione attuale
+                <Save size={16} className="shrink-0"/> <span className="save-caption">Sovrascrivi</span>
               </button>}
             </>}
           </div>
+          </div>
+          <QuoteTotal value={preview?.totale_finale ?? preview?.totale}/>
         </div>
-        {pdfLanguageSettings}
-        <section className="quote-header-fields grid items-end gap-2">
+      </div>
+      <div ref={setNoticeArea} className="empty:hidden [&>p]:max-w-none"/>
+        <section className="quote-header-fields grid items-end gap-2 rounded-xl border border-slate-200 bg-white p-3">
           {(["cliente","riferimento_preventivo","titolo_preventivo"] as const).map(key=>
             <label key={key} className="flex min-w-0 flex-col gap-1 text-sm">
               <span className="font-medium">{key === "cliente" ? "Cliente *" : key === "riferimento_preventivo" ? "Riferimento Interno" : "Riferimento Cliente"}</span>
@@ -904,7 +921,6 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               onChange={value=>update("target_totale",value,true)}/>
           </label>
         </section>
-      </div>
       {draftMessage && <div role="status" className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{draftMessage}</div>}
       {copyMessage && <div role="status" className="text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 rounded p-3">{copyMessage}</div>}
       {pdfWarnings.length>0 && <div role="alert" className="text-sm bg-amber-50 border border-amber-300 text-amber-900 rounded p-3">
@@ -1089,9 +1105,11 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               Costo trattamenti inglobati nel tempo di produzione. Includi il tempo dei trattamenti nelle ore
               di lavorazione {laborOverall ? "complessive dell'offerta" : laborPerPiece ? "per singolo pezzo" : "totali della riga"}; il costo trattamento separato è pari a zero.
             </p>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
-            <div className="flex min-w-0 flex-col gap-1 text-xs sm:col-span-1 lg:col-span-3">
-              <div className="flex min-h-7 items-center justify-between gap-2">
+          <div className="quote-product-info grid gap-2">
+            <div className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] gap-2">
+            {quantityField(p,index,true)}
+            <div className="flex min-w-0 flex-col gap-1 text-xs">
+              <div className="quote-code-label flex h-7 items-center justify-between gap-1">
                 <label htmlFor={"product-code-"+index} className="font-medium">Codice articolo</label>
                 <TemporaryProductCode disabled={locked} ral={doc.verniciatura_ral??null} onApply={(code,ral)=>{
                   updateProduct(index,"codice",code.code); updateProduct(index,"codice_temporaneo",code);
@@ -1105,7 +1123,8 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               {/* v23: avviso per codice digitato con RAL «cotto» + anteprima codice PDF */}
               <RalTypedCodeNotice product={p} ral={doc.verniciatura_ral??null} disabled={locked} onUseStandard={code=>updateProduct(index,"codice",code)}/>
             </div>
-            <label className="flex min-w-0 flex-col gap-1 text-xs sm:col-span-1 lg:col-span-4">
+            </div>
+            <label className="flex min-w-0 flex-col gap-1 text-xs">
               <span className="flex min-h-7 items-center justify-between gap-2">
                 <span className="font-medium">Descrizione *</span>
                 <span id={"description-count-"+index} className={String(p.descrizione??"").length>QUOTE_PRODUCT_DESCRIPTION_MAX_LENGTH?"text-red-700":"text-slate-500"}>
@@ -1119,7 +1138,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                 title="Massimo 60 caratteri, spazi inclusi"
                 onChange={e=>updateProduct(index,"descrizione",e.target.value)}/>
             </label>
-            <div className="flex min-w-0 flex-col gap-1 text-xs lg:col-span-3">
+            <div className="flex min-w-0 flex-col gap-1 text-xs">
               <div className="flex min-h-7 items-center justify-between gap-1"><label htmlFor={"group-"+index} className="font-medium">Gruppo merceologico *</label>
                 <ProductGroupRename disabled={locked} group={groupsQuery.data?.find(g=>g.name===p.gruppo_merceologico)} onRenamed={groupRenamed} quoteId={isNew?undefined:numericId} quoteToken={renamedEditToken??data?.editToken}/></div>
               <SearchableSelect id={"group-"+index} label="Gruppo merceologico *" disabled={locked} className={compactInputClass+" "+normalInputClass}
@@ -1138,7 +1157,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                 : <button type="button" className="text-left text-emerald-700 underline text-xs mt-1"
                     onClick={()=>{setNewGroupName("");setNewGroupIndex(index);}}>+ Crea un nuovo gruppo merceologico</button>)}
             </div>
-            <div className="flex min-w-0 flex-col gap-1 text-xs lg:col-span-2">
+            <div className="flex min-w-0 flex-col gap-1 text-xs">
               <label className="flex flex-col gap-1"><span className="flex min-h-7 items-center font-medium">Materiale *</span>
               <select className={compactInputClass+" "+normalInputClass} disabled={locked}
                 value={p.materiale_prodotto ?? ""} onChange={e=>updateProduct(index,"materiale_prodotto",e.target.value)}>
@@ -1166,7 +1185,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               if(f.key==="attrezzaggi_h")return null;
               if(f.key==="trattamenti_cad" && !legacyCostModel && sharedTreatmentMode!=="per_prodotto")return null;
               const highlighted=suggestedProductValue(p,f.key);
-              const quantityNeedsAttention=f.key==="quantita"&&(p[f.key]===""||p[f.key]===null||p[f.key]===undefined);
+              if(f.key==="quantita")return <div key={f.key}>{quantityField(p,index,false)}</div>;
               const fieldLabel=f.key==="lavoro_h" ? (laborPerPiece ? "Ore di lavorazione per singolo pezzo" : "Ore complessive per realizzare la quantità indicata in questa riga") : f.label;
               const shortLabel=f.key==="lavoro_h" ? (laborPerPiece ? "Ore lavoro / pezzo" : "Ore lavoro prodotto") : f.shortLabel;
               if(f.key==="costo_lavoro")return <LaborCostField key={f.key} id={`quote-product-${index}-${f.key}`}
@@ -1184,13 +1203,12 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               {f.key==="trattamenti_cad" && <QuoteMaterialCostFields product={p} disabled={locked} placement="cost" onChange={(key,value)=>updateProduct(index,key,value)}/>}
               <label className="flex min-w-0 flex-col gap-1 text-xs">
                 <span className="truncate font-medium text-slate-600" title={fieldLabel}>{shortLabel}</span>
-                <QuoteNumericInput kind={f.kind} optional={f.optional||f.key==="quantita"} disabled={locked}
+                <QuoteNumericInput kind={f.kind} optional={f.optional} disabled={locked}
                   fractionDigits={f.key==="lavoro_h" && (laborPerPiece || doc.lavoro_modalita==="per_prodotto") ? 6 : undefined}
                   id={`quote-product-${index}-${f.key}`}
-                  className={compactInputClass+" "+(quantityNeedsAttention?"quote-quantity-attention":highlighted?suggestedInputClass:normalInputClass)}
-                  title={quantityNeedsAttention?"Inserisci la quantità del nuovo lotto":highlighted?suggestedHint:fieldLabel}
-                  placeholder={quantityNeedsAttention?"Inserisci la quantità":undefined}
-                  value={f.key==="quantita"?(p[f.key]??null):p[f.key]??(f.optional?null:0)}
+                  className={compactInputClass+" "+(highlighted?suggestedInputClass:normalInputClass)}
+                  title={highlighted?suggestedHint:fieldLabel}
+                  value={p[f.key]??(f.optional?null:0)}
                   onChange={value=>updateProduct(index,f.key,value)}/>
               </label></div>;
             })}

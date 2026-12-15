@@ -41,7 +41,7 @@ import {
   FileText,
   RefreshCw,
   Settings,
-  Eye,
+  Trash2,
   ChevronLeft,
   ChevronRight,
   CheckSquare,
@@ -136,6 +136,42 @@ export default function FeedbackAdminPage() {
   const exportMutation = trpc.feedback.export.useMutation();
   const recordExportMutation = trpc.feedback.recordExport.useMutation();
 
+  const cancelMutation = trpc.feedback.cancel.useMutation({
+    onSuccess: async ({ id }, { ticketNumber }) => {
+      setDetailId(current => current === id ? null : current);
+      setSelectedIds(current => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+      setExportMessage("Segnalazione " + ticketNumber + " cancellata.");
+      await Promise.all([
+        utils.feedback.listAdmin.invalidate(),
+        utils.feedback.getStats.invalidate(),
+        utils.feedback.getById.invalidate({ id }),
+      ]);
+    },
+  });
+  useEffect(() => {
+    if (listQuery.data && page > Math.max(1, listQuery.data.totalPages)) {
+      setPage(Math.max(1, listQuery.data.totalPages));
+    }
+  }, [page, listQuery.data]);
+  const cancelButton = ({ id, ticketNumber, title }: { id: number; ticketNumber: string; title: string }) => (
+    <Button type="button" size="sm" variant="outline"
+      className="gap-1 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+      aria-label={`Cancella ${ticketNumber}`}
+      disabled={cancelMutation.isPending || updateMutation.isPending || exportMutation.isPending || recordExportMutation.isPending}
+      onClick={event => {
+        event.stopPropagation();
+        if (!window.confirm(`Cancellare la segnalazione ${ticketNumber} «${title}»?\n\nScomparirà dal registro, dai conteggi e dai prossimi export. Lo storico resterà archiviato.`)) return;
+        setExportMessage("");
+        cancelMutation.mutate({ id, ticketNumber });
+      }}>
+      <Trash2 className="h-4 w-4" aria-hidden="true"/> Cancella
+    </Button>
+  );
+
   const closeSettings=()=>{
     if(hasUnsavedThreshold&&!window.confirm("La soglia modificata non è stata salvata. Chiudere e scartare la modifica?"))return;
     if(hasUnsavedThreshold)setNewThreshold(threshold);
@@ -224,11 +260,11 @@ export default function FeedbackAdminPage() {
             <Settings className="w-4 h-4 mr-1" />
             Soglia: {threshold}
           </Button>
-          <Button variant="outline" size="sm" disabled={exportMutation.isPending || recordExportMutation.isPending} onClick={() => handleExport("markdown")}>
+          <Button variant="outline" size="sm" disabled={cancelMutation.isPending || exportMutation.isPending || recordExportMutation.isPending} onClick={() => handleExport("markdown")}>
             <FileText className="w-4 h-4 mr-1" />
             Esporta MD
           </Button>
-          <Button variant="outline" size="sm" disabled={exportMutation.isPending || recordExportMutation.isPending} onClick={() => handleExport("json")}>
+          <Button variant="outline" size="sm" disabled={cancelMutation.isPending || exportMutation.isPending || recordExportMutation.isPending} onClick={() => handleExport("json")}>
             <Download className="w-4 h-4 mr-1" />
             Esporta JSON
           </Button>
@@ -238,6 +274,7 @@ export default function FeedbackAdminPage() {
       <p className="text-xs text-slate-600">
         Senza selezione, Esporta invia al download solo ticket <b>mai esportati</b>. Per riesportare un ticket già trattato, selezionalo manualmente. La registrazione indica il download, non la consegna a ChatGPT.
       </p>
+      {cancelMutation.error && <p role="alert" className="text-sm text-red-700">{cancelMutation.error.message}</p>}
       {exportMessage && <p role="status" className="border border-slate-200 rounded p-3 text-sm">{exportMessage}</p>}
 
       {/* Stats */}
@@ -355,7 +392,7 @@ export default function FeedbackAdminPage() {
               <TableHead>Export a ChatGPT</TableHead>
               <TableHead>Utente</TableHead>
               <TableHead>Data</TableHead>
-              <TableHead className="w-10" />
+              <TableHead className="sticky right-0 bg-white">Azioni</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -367,7 +404,7 @@ export default function FeedbackAdminPage() {
               </TableRow>
             ) : listQuery.data?.items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="text-center py-8 text-slate-400">
+                <TableCell colSpan={10} className="text-center py-8 text-slate-400">
                   Nessuna segnalazione trovata
                 </TableCell>
               </TableRow>
@@ -412,8 +449,8 @@ export default function FeedbackAdminPage() {
                   <TableCell className="text-sm text-slate-400">
                     {item.createdAt ? new Date(item.createdAt).toLocaleDateString("it-IT") : "N/D"}
                   </TableCell>
-                  <TableCell>
-                    <Eye className="w-4 h-4 text-slate-400" />
+                  <TableCell className="sticky right-0 bg-white" onClick={e => e.stopPropagation()}>
+                    {cancelButton(item)}
                   </TableCell>
                 </TableRow>
               ))
@@ -445,10 +482,13 @@ export default function FeedbackAdminPage() {
           <DialogHeader>
             <DialogTitle>Dettaglio segnalazione</DialogTitle>
           </DialogHeader>
+          {cancelMutation.error && cancelMutation.variables?.id === detailId &&
+            <p role="alert" className="text-sm text-red-700">{cancelMutation.error.message}</p>}
           {detailQuery.data?.ticket && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-lg font-bold">{detailQuery.data.ticket.ticketNumber}</span>
+                {cancelButton(detailQuery.data.ticket)}
                 <Badge className={statusColors[detailQuery.data.ticket.status] ?? ""}>
                   {statusLabels[detailQuery.data.ticket.status]}
                 </Badge>

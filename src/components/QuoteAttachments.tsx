@@ -1,10 +1,11 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { Paperclip, Files, Download, ZoomIn, ZoomOut, Trash2 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { MAX_QUOTE_FILE_BYTES } from "@/lib/quote-attachments";
 
-type Props = { quoteId: number | null; ensureQuoteId: () => Promise<number>; disabled?: boolean };
+type Props = { noticeArea?: HTMLElement | null; quoteId: number | null; ensureQuoteId: () => Promise<number>; disabled?: boolean };
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -13,7 +14,7 @@ function readFile(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
-export default function QuoteAttachments({ quoteId, ensureQuoteId, disabled = false }: Props) {
+export default function QuoteAttachments({ noticeArea, quoteId, ensureQuoteId, disabled = false }: Props) {
   const [open, setOpen] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [persistedId, setPersistedId] = useState<number | null>(null);
@@ -93,15 +94,18 @@ export default function QuoteAttachments({ quoteId, ensureQuoteId, disabled = fa
     } finally { busyRef.current = false; setBusy(false); }
   }
   const button = "inline-flex shrink-0 items-center justify-center gap-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 disabled:opacity-40";
-  return <div className="shrink-0 text-slate-800">
-    <div className="flex flex-wrap gap-1">
-      <input ref={input} type="file" multiple className="sr-only" aria-label="Seleziona allegati" disabled={disabled || busy} onChange={e => void attach(Array.from(e.target.files ?? []))}/>
-      <button type="button" className={button} disabled={disabled || busy} onClick={() => input.current?.click()}><Paperclip size={15}/>{busy ? "Caricamento…" : "Allega file"}</button>
-      <button type="button" className={button} onClick={() => setOpen(true)}><Files size={15}/>Visualizza allegati</button>
-    </div>
+  const notices = <>
     {!id && <p className="mt-1 max-w-64 text-[11px]">Allegare un file salva prima il nuovo preventivo come bozza.</p>}
     {message && <p role="status" className="mt-1 max-w-64 whitespace-normal text-xs text-emerald-800">{message}</p>}
     {error && <p role="alert" className="mt-1 max-w-64 whitespace-normal text-xs text-red-700">{error}</p>}
+  </>;
+  return <div className="quote-attachments shrink-0 text-slate-800">
+    <div className="flex flex-wrap gap-1">
+      <input ref={input} type="file" multiple className="sr-only" aria-label="Seleziona allegati" disabled={disabled || busy} onChange={e => void attach(Array.from(e.target.files ?? []))}/>
+      <button type="button" className={button} title="Allega file" aria-label={busy ? "Caricamento…" : "Allega file"} disabled={disabled || busy} onClick={() => input.current?.click()}><Paperclip size={15}/><span className="action-caption">{busy ? "Caricamento…" : "Allega file"}</span></button>
+      <button type="button" className={button} title="Visualizza allegati" aria-label="Visualizza allegati" onClick={() => setOpen(true)}><Files size={15}/><span className="action-caption">Visualizza allegati</span></button>
+    </div>
+    {noticeArea ? createPortal(notices, noticeArea) : notices}
     <Dialog open={open} onOpenChange={v => { setOpen(v); if (!v) setConfirmingId(null); }}>
       <DialogContent className="flex h-[88dvh] max-w-[96vw] flex-col gap-2 p-4 sm:max-w-[96vw]">
         <DialogTitle>Allegati del preventivo</DialogTitle>

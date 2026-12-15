@@ -12,6 +12,7 @@ import {
 } from "./ms-auth";
 import { runDbDiagnostics } from "./db-check";
 import { migrateStagingCycles } from "./staging-cycle-migration";
+import { migrateFeedbackCancellation } from "./staging-feedback-cancellation";
 import { migrateStagingFeedback } from "./staging-feedback-migration";
 import { migrateStagingFeedbackExports } from "./staging-feedback-export-migration";
 import { migrateStagingProductGroups } from "./staging-product-group-migration";
@@ -72,6 +73,8 @@ if (env.isProduction) {
   if (process.env.DDCOST_STAGING_MIGRATE_FEEDBACK === "1") {
     await migrateStagingFeedback();
   }
+
+  if (process.env.RENDER_SERVICE_ID === "srv-db5np90473hc73bq8c1g") await migrateFeedbackCancellation();
 
   if (process.env.DDCOST_STAGING_MIGRATE_FEEDBACK_EXPORTS === "1") {
     await migrateStagingFeedbackExports();

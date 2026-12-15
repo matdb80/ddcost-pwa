@@ -463,7 +463,7 @@ it("completes and reopens a series product with four required fields and optiona
  expect(screen.queryByText("Attribuzione dei costi comuni")).toBeNull();
  expect(screen.queryByRole("button",{name:"Genera codice temporaneo"})).toBeNull();
  const saleFields=screen.getByLabelText("Codice articolo *").closest(".grid")!.querySelectorAll("input");
- expect(saleFields).toHaveLength(5);expect(Array.from(saleFields).filter(input=>input.required)).toHaveLength(4);
+ expect(saleFields).toHaveLength(6);expect(Array.from(saleFields).filter(input=>input.required)).toHaveLength(4);
  expect((screen.getByLabelText("Sconto di serie") as HTMLInputElement).required).toBe(false);
  expect(screen.queryByRole("combobox",{name:"Gruppo merceologico *"})).toBeNull();
  expect(screen.queryByRole("textbox",{name:"Costo €/h"})).toBeNull();
@@ -1533,4 +1533,34 @@ it("does not open a blank editor when the requested source is missing",async()=>
   mountNew(true,"/preventivi/new?duplica=999");
   expect((await screen.findByRole("alert")).textContent).toContain("Preventivo da duplicare non trovato");
   expect(screen.queryByRole("button",{name:"Salva bozza"})).toBeNull();
+});
+
+it("mirrors quantities immediately in both directions, independently per product, including series",async()=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[
+    {...blankProduct(),descrizione:"Primo",quantita:2,materiale_cad:12},
+    {...blankProduct(),descrizione:"Secondo",prodotto_di_serie:true,codice:"STD",quantita:4,prezzo_serie:10},
+  ]});
+  const top=await screen.findAllByRole("textbox",{name:"Quantità prima del codice"}) as HTMLInputElement[];
+  const original=screen.getByRole("textbox",{name:"Quantità"}) as HTMLInputElement;
+  const series=screen.getByRole("textbox",{name:"Quantità *"}) as HTMLInputElement;
+  const total=screen.getByLabelText("Totale preventivo");
+  const initial=total.textContent;
+  fireEvent.focus(top[0]);
+  fireEvent.change(top[0],{target:{value:""}});
+  expect(original.value).toBe("");
+  fireEvent.change(top[0],{target:{value:"7"}});
+  expect(original.value).toBe("7");
+  expect(total.textContent).not.toBe(initial);
+  fireEvent.blur(top[0]);
+  fireEvent.change(original,{target:{value:"2"}});
+  expect(top.map(field=>field.value)).toEqual(["2","4"]);
+  expect(total.textContent).toBe(initial);
+  fireEvent.change(series,{target:{value:"8"}});
+  expect(top.map(field=>field.value)).toEqual(["2","8"]);
+  fireEvent.change(top[1],{target:{value:"5"}});
+  expect(series.value).toBe("5");
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
+  const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
+  expect(saved.prodotti.map((p:any)=>p.quantita)).toEqual([2,5]);
 });

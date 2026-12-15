@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { eq, desc, sql, and, count, inArray } from "drizzle-orm";
+import { eq, desc, sql, and, count, inArray, isNull, getTableColumns } from "drizzle-orm";
 import { createRouter, authedQuery, adminQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { feedbackTickets, feedbackAttachments, feedbackSettings, feedbackExports } from "@db/schema";
@@ -9,6 +9,9 @@ function generateTicketNumber(id: number): string {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   return `TKT-${date}-${String(id).padStart(4, "0")}`;
 }
+
+// A cancellation retires the ticket without destroying attachments or prior receipts.
+const activeTicket = isNull(feedbackTickets.deletedAt);
 
 export const feedbackRouter = createRouter({
   create: authedQuery
@@ -110,7 +113,7 @@ export const feedbackRouter = createRouter({
       const db = getDb();
       const offset = (input.page - 1) * input.pageSize;
 
-      const conditions = [];
+      const conditions = [activeTicket];
       if (input.status) {
         conditions.push(eq(feedbackTickets.status, input.status));
       }
@@ -133,7 +136,7 @@ export const feedbackRouter = createRouter({
         );
       }
 
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const whereClause = and(...conditions);
 
       const rows = await db
         .select()
@@ -171,9 +174,10 @@ export const feedbackRouter = createRouter({
       const rows = await db
         .select()
         .from(feedbackTickets)
-        .where(eq(feedbackTickets.id, input.id))
+        .where(and(activeTicket, eq(feedbackTickets.id, input.id)))
         .limit(1);
 
+      if (!rows.length) return { ticket: null, attachments: [] };
       const attachments = await db
         .select({ id: feedbackAttachments.id, mimeType: feedbackAttachments.mimeType, fileName: feedbackAttachments.fileName, sizeBytes: feedbackAttachments.sizeBytes, dataBase64: feedbackAttachments.dataBase64 })
         .from(feedbackAttachments)
@@ -183,6 +187,20 @@ export const feedbackRouter = createRouter({
         .from(feedbackExports).where(eq(feedbackExports.ticketId, input.id))
         .orderBy(desc(feedbackExports.exportedAt)).limit(1);
       return { ticket: rows[0] ? { ...rows[0], exportedAt: receipts[0]?.exportedAt ?? null, exportSource: receipts[0]?.source ?? null } : null, attachments };
+    }),
+
+  cancel: adminQuery
+    .input(z.object({
+      id: z.number().int().positive(),
+      ticketNumber: z.string().min(1).max(50),
+    }))
+    .mutation(async ({ input }) => {
+      const [result] = await getDb().update(feedbackTickets)
+        .set({ deletedAt: new Date() })
+        .where(and(activeTicket, eq(feedbackTickets.id, input.id),
+          eq(feedbackTickets.ticketNumber, input.ticketNumber)));
+      if (result.affectedRows !== 1) throw new Error("Segnalazione già cancellata o non trovata.");
+      return { id: input.id };
     }),
 
   updateStatus: adminQuery
@@ -215,7 +233,7 @@ export const feedbackRouter = createRouter({
       await db
         .update(feedbackTickets)
         .set(updates)
-        .where(eq(feedbackTickets.id, input.id));
+        .where(and(activeTicket, eq(feedbackTickets.id, input.id)));
 
       return { ok: true };
     }),
@@ -225,9 +243,10 @@ export const feedbackRouter = createRouter({
     .query(async ({ input }) => {
       const db = getDb();
       const rows = await db
-        .select()
+        .select(getTableColumns(feedbackAttachments))
         .from(feedbackAttachments)
-        .where(eq(feedbackAttachments.id, input.id))
+        .innerJoin(feedbackTickets, eq(feedbackTickets.id, feedbackAttachments.ticketId))
+        .where(and(activeTicket, eq(feedbackAttachments.id, input.id)))
         .limit(1);
 
       return rows[0] ?? null;
@@ -258,12 +277,13 @@ export const feedbackRouter = createRouter({
   getStats: authedQuery.query(async () => {
     const db = getDb();
     const [totalResult, pendingResult, blockingResult, thresholdResult, unexportedResult] = await Promise.all([
-      db.select({ value: count() }).from(feedbackTickets),
+      db.select({ value: count() }).from(feedbackTickets).where(activeTicket),
       db
         .select({ value: count() })
         .from(feedbackTickets)
         .where(
           and(
+            activeTicket,
             eq(feedbackTickets.includeInReleaseCount, 1),
             sql`${feedbackTickets.status} NOT IN ('rilasciata', 'duplicata', 'non_riproducibile')`
           )
@@ -271,10 +291,10 @@ export const feedbackRouter = createRouter({
       db
         .select({ value: count() })
         .from(feedbackTickets)
-        .where(eq(feedbackTickets.severity, "bloccante")),
+        .where(and(activeTicket, eq(feedbackTickets.severity, "bloccante"))),
       db.select().from(feedbackSettings).limit(1),
       db.select({ value: count() }).from(feedbackTickets)
-        .where(sql`NOT EXISTS (SELECT 1 FROM feedback_exports e WHERE e.ticketId = ${feedbackTickets.id})`),
+        .where(and(activeTicket, sql`NOT EXISTS (SELECT 1 FROM feedback_exports e WHERE e.ticketId = ${feedbackTickets.id})`)),
     ]);
 
     const total = totalResult[0]?.value ?? 0;
@@ -304,9 +324,9 @@ export const feedbackRouter = createRouter({
       const rows = await db
         .select()
         .from(feedbackTickets)
-        .where(input.ids?.length
+        .where(and(activeTicket, input.ids?.length
           ? inArray(feedbackTickets.id, input.ids)
-          : sql`NOT EXISTS (SELECT 1 FROM feedback_exports e WHERE e.ticketId = ${feedbackTickets.id})`)
+          : sql`NOT EXISTS (SELECT 1 FROM feedback_exports e WHERE e.ticketId = ${feedbackTickets.id})`))
         .orderBy(desc(feedbackTickets.createdAt))
         .limit(500);
 
@@ -354,7 +374,7 @@ export const feedbackRouter = createRouter({
       const db = getDb();
       return db.transaction(async tx => {
         const valid = await tx.select({ id: feedbackTickets.id }).from(feedbackTickets)
-          .where(inArray(feedbackTickets.id, input.ids));
+          .where(and(activeTicket, inArray(feedbackTickets.id, input.ids)));
         if (valid.length !== new Set(input.ids).size)
           throw new Error("Impossibile tracciare export: elenco ticket incompleto");
         for (const id of new Set(input.ids)) {

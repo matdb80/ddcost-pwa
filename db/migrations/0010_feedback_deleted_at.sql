@@ -1,0 +1,1 @@
+ALTER TABLE feedback_tickets ADD COLUMN deletedAt TIMESTAMP NULL DEFAULT NULL;

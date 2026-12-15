@@ -158,6 +158,7 @@ export type InsertCommercialOffer = typeof commercialOffers.$inferInsert;
 // DDCost - Registro Segnalazioni (Feedback System)
 // ============================================================
 export const feedbackTickets = mysqlTable("feedback_tickets", {
+  deletedAt: timestamp("deletedAt"),
   id: serial("id").primaryKey(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().notNull().$onUpdate(() => new Date()),

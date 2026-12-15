@@ -96,41 +96,57 @@
   }
 }
 
-/* Use the available editor width, including when the sidebar is expanded. */
-.quote-editor-header {
-  container: quote-header / inline-size;
+/* Adapt the toolbar to the space left by the collapsible sidebar. */
+.quote-editor-header { container: quote-header / inline-size; }
+.quote-header-toolbar > .text-right { flex: none; margin-left: auto; white-space: nowrap; }
+.quote-header-tools button, .quote-header-tools > label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.25rem;
+  width: auto;
+  padding: 0 .4rem;
+  gap: .25rem;
+  white-space: nowrap;
 }
-
-.quote-header-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 17rem;
-  align-items: start;
-  gap: 0.5rem;
+.quote-header-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.quote-header-fields > label:first-child { grid-column: 1 / -1; }
+.quote-code-label { container: quote-code / inline-size; }
+@container quote-code (max-width: 16.5rem) {
+  .quote-code-label button span { display: none; }
+  .quote-code-label button::after { content: "Genera"; }
 }
-
-.quote-header-tools {
-  grid-column: 1 / -1;
-}
-
-.quote-header-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@container quote-header (min-width: 60rem) {
-  .quote-header-toolbar {
-    grid-template-columns: minmax(0, 1fr) 13rem 17rem;
+@media (min-width: 768px) {
+  .quote-header-tools { flex: 1 1 auto; overflow-x: auto; }
+  .quote-header-tools > *, .quote-header-tools button { flex: none; }
+  .quote-header-tools .quote-attachments > div:first-child { flex-wrap: nowrap; }
+  .quote-header-tools .quote-language-label, .quote-header-toolbar > .text-right p { display: none; }
+  .quote-header-toolbar > .text-right output { font-size: 1.25rem; line-height: 1.4; }
+  .quote-header-fields { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .quote-header-fields > label:first-child { grid-column: auto; }
+  .quote-header-fields > label > span { font-size: .8rem; line-height: 1rem; overflow-wrap: anywhere; }
+  @container quote-header (max-width: 90rem) {
+    .quote-header-tools .action-caption { display: none; }
   }
-  .quote-header-tools {
-    grid-column: auto;
+  @container quote-header (min-width: 69rem) {
+    .quote-header-tools .primary-caption { display: inline; }
   }
-  .quote-header-fields {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  @container quote-header (max-width: 54rem) {
+    .quote-header-tools .save-caption { display: none; }
+  }
+  @container quote-header (max-width: 35rem) {
+    .quote-header-tools, .quote-header-tools > div, .quote-header-tools .quote-attachments > div:first-child {
+      gap: 2px;
+    }
+    .quote-header-tools button, .quote-header-tools > label { padding: 0 3px; gap: 2px; }
+    .quote-header-toolbar > .text-right output { font-size: 1rem; }
   }
 }
-
-@container quote-header (max-width: 35rem) {
-  .quote-header-toolbar,
-  .quote-header-fields {
-    grid-template-columns: minmax(0, 1fr);
+@media (min-width: 940px) {
+  .quote-product-info { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (min-width: 1280px) {
+  .quote-product-info {
+    grid-template-columns: minmax(19.5rem,1.35fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr);
   }
 }

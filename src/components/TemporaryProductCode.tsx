@@ -51,9 +51,9 @@ export default function TemporaryProductCode({ disabled, ral, onApply }: {
     preview=temporaryCodePreview(sequence,family,material,color,suffix,natural,painted);
   }} catch { /* fields incomplete */ }
   return <>
-    <button type="button" disabled={disabled} className="rounded border border-sky-600 px-2 py-1 text-xs text-sky-800 disabled:opacity-40" onClick={() => {
+    <button type="button" title="Genera codice temporaneo" aria-label="Genera codice temporaneo" disabled={disabled} className="rounded border border-sky-600 px-2 py-1 text-xs text-sky-800 disabled:opacity-40" onClick={() => {
       request.current = crypto.randomUUID(); setSequence(null); setFamily(""); setMaterial("I"); setSuffix(""); setNatural(false); setError(""); setColor(ral?.color ?? "9010"); setPainted(Boolean(ral)); setOpen(true);
-    }}>Genera codice temporaneo</button>
+    }}><span>Genera codice temporaneo</span></button>
     <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
       <DialogContent className="sm:max-w-3xl">
         <DialogTitle>Nuovo codice prodotto temporaneo</DialogTitle>

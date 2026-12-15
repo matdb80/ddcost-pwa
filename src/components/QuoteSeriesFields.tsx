@@ -24,20 +24,24 @@ export default function QuoteSeriesFields({product,calculated,ral,disabled,onCha
     try{seriesDiscount(product.sconto_serie);}catch(e){discountError=(e as Error).message;}
   }
   return <div className="space-y-3">
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_2fr_7rem_10rem_12rem]">
+    <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1.5fr)] xl:grid-cols-[5rem_1.2fr_2fr_6rem_10rem_9rem]">
+      <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Quantità</span>
+        <QuoteNumericInput kind="decimal" optional syncEmpty aria-label="Quantità prima del codice" disabled={disabled}
+          className={inputClass} value={product.quantita??null} onChange={v=>onChange("quantita",v)}/>
+      </label>
       <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Codice articolo *</span>
         <input className={inputClass} disabled={disabled} required value={product.codice??""} onChange={e=>onChange("codice",e.target.value)}/>
       </label>
-      <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Descrizione *</span>
+      <label className="flex min-w-0 flex-col gap-1 text-xs col-span-2 sm:col-span-1"><span>Descrizione *</span>
         <input className={inputClass} disabled={disabled} required maxLength={QUOTE_PRODUCT_DESCRIPTION_MAX_LENGTH} value={product.descrizione??""} onChange={e=>onChange("descrizione",e.target.value)}/>
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Quantità *</span>
-        <QuoteNumericInput kind="decimal" optional required disabled={disabled} className={inputClass} value={product.quantita??null} onChange={v=>onChange("quantita",v)}/>
+        <QuoteNumericInput kind="decimal" optional syncEmpty required disabled={disabled} className={inputClass} value={product.quantita??null} onChange={v=>onChange("quantita",v)}/>
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Prezzo unitario base €/pz *</span>
         <QuoteNumericInput kind="euro" fractionDigits={4} optional required disabled={disabled} className={inputClass} value={basePrice} onChange={v=>onChange("prezzo_serie",v)}/>
       </label>
-      <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Sconto di serie</span>
+      <label className="flex min-w-0 flex-col gap-1 text-xs col-span-2 sm:col-span-1"><span>Sconto di serie</span>
         <input className={inputClass} disabled={disabled} placeholder="Es. 50+15%"
           value={String(product.sconto_serie??"")}
           onChange={e=>onChange("sconto_serie",e.target.value||undefined)}/>

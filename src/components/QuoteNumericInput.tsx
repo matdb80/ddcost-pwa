@@ -42,7 +42,7 @@ export function roundQuoteNumeric(value:number,kind:QuoteNumericKind,fractionDig
 }
 
 export default function QuoteNumericInput({
-  value, onChange, onDraftChange, kind, fractionDigits=quoteNumericDecimals(kind), optional=false, disabled=false, className="", "aria-label":ariaLabel,
+  value, onChange, onDraftChange, syncEmpty=false, kind, fractionDigits=quoteNumericDecimals(kind), optional=false, disabled=false, className="", "aria-label":ariaLabel,
   ...rest
 }: {
   value:number|null|undefined;
@@ -50,6 +50,8 @@ export default function QuoteNumericInput({
   /** Live display-only value, including an empty/incomplete draft. */
   onDraftChange?:(next:number|null)=>void;
   kind:QuoteNumericKind;
+  /** Clear linked optional fields immediately, even before blur. */
+  syncEmpty?:boolean;
   optional?:boolean;
   fractionDigits?:number;
 } & Omit<InputHTMLAttributes<HTMLInputElement>,
@@ -76,8 +78,8 @@ export default function QuoteNumericInput({
       setDraft(text); // Don't replace an in-progress comma or erase the caret.
       const parsed=parseQuoteNumericDraft(text,kind,fractionDigits);
       onDraftChange?.(parsed);
-      if(parsed!==null)onChange(parsed);
-      // Empty means no final value until blur, so users may freely Backspace.
+      if(parsed!==null || (optional && syncEmpty))onChange(parsed);
+      // Other inputs keep the last valid value until blur.
     }}
     onBlur={()=>{
       focused.current=false;
