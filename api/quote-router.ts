@@ -9,7 +9,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { reserveCommercialDocumentNumber } from "./commercial-document-number";
 import { preserveQuoteNumber, quoteWriteToken } from "./quote-write-guard";
-import { eq, and, desc, lt, inArray, or } from "drizzle-orm";
+import { eq, and, desc, lt, inArray, isNull, notInArray, or } from "drizzle-orm";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import {quoteSearchMatcher} from "./quote-search";
@@ -105,12 +105,25 @@ export const quoteRouter = createRouter({
     .input(
       z.object({
         search: z.string().optional(),
+        includeRevisions: z.boolean().optional(),
         limit: z.number().min(1).max(500).default(100),
       })
     )
     .query(async ({ input }) => {
       const db = getDb();
       const search = input.search?.trim();
+
+      // Keep the search and its cap on matches. Complete only their families, in
+      // one query, so an old reference or the 500-row boundary cannot hide siblings.
+      const withHistory = async (rows: Quote[]): Promise<(Quote & {historyOnly?: boolean})[]> => {
+        if (!input.includeRevisions || !rows.length || (!search && rows.length < input.limit)) return rows;
+        const roots = [...new Set(rows.map(q => q.rootId ?? q.id))];
+        const siblings = await db.select().from(quotes).where(and(
+          or(inArray(quotes.rootId, roots), and(isNull(quotes.rootId), inArray(quotes.id, roots))),
+          notInArray(quotes.id, rows.map(q => q.id))
+        ));
+        return [...rows, ...siblings.map(q => ({...q, historyOnly: Boolean(search)}))];
+      };
 
       if (search) {
         const matches = quoteSearchMatcher(search);
@@ -131,14 +144,14 @@ export const quoteRouter = createRouter({
           if (page.length < pageSize) break;
           cursor = page[page.length - 1];
         }
-        return found;
+        return withHistory(found);
       }
 
-      return db
+      return withHistory(await db
         .select()
         .from(quotes)
-        .orderBy(desc(quotes.createdAt))
-        .limit(input.limit);
+        .orderBy(desc(quotes.createdAt), desc(quotes.id))
+        .limit(input.limit));
     }),
 
   /** Commercial statuses are stored in JSON metadata. No cost-model or DB

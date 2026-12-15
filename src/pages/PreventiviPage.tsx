@@ -1,10 +1,10 @@
 import {savedQuoteHasIncompleteCosts} from "@/lib/quote-cost-completeness";
 import Layout from "@/components/Layout";
-import {quoteDocumentNumber} from "@/lib/commercial-offer-number";
+import {quoteArchiveRows,quoteReferences} from "@/lib/quote-archive";
 import {trpc} from "@/providers/trpc";
-import {useEffect,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
 import {Link} from "react-router";
-import {Plus,Search} from "lucide-react";
+import {ChevronDown,ChevronRight,CornerDownRight,Plus,Search} from "lucide-react";
 import FormulaTooltip from "@/components/FormulaTooltip";
 import {CALCULATION_FORMULAS} from "@/lib/calculation-formulas";
 import {quoteIsDraft} from "@/lib/quote-draft-state";
@@ -25,13 +25,14 @@ function DuplicateQuoteLink({id}:{id:number}){
 
 export default function PreventiviPage(){
   const [search,setSearch]=useState("");
+  const [expanded,setExpanded]=useState<Set<number>>(()=>new Set());
   const [archiveSearch,setArchiveSearch]=useState("");
   useEffect(()=>{
     const timer=setTimeout(()=>setArchiveSearch(search.trim()),250);
     return ()=>clearTimeout(timer);
   },[search]);
   const [statusError,setStatusError]=useState("");
-  const {data:quotes,isLoading,isError,error}=trpc.quote.list.useQuery({search:archiveSearch,limit:500});
+  const {data:quotes,isLoading,isError,error}=trpc.quote.list.useQuery({search:archiveSearch,limit:500,includeRevisions:true});
   const {data:commercial,isLoading:loadingSummary,isError:summaryError}=trpc.quote.outcomeSummary.useQuery();
   const utils=trpc.useUtils();
   const setOutcome=trpc.quote.setOutcome.useMutation({
@@ -42,6 +43,26 @@ export default function PreventiviPage(){
     onError:(e)=>setStatusError(e.message),
   });
   const latestById=new Map((commercial?.latest??[]).map(row=>[row.id,row]));
+  const rows=useMemo(()=>quoteArchiveRows(quotes??[],expanded),[quotes,expanded]);
+  function numberCell(row:typeof rows[number]){
+    if(row.child)return <span className="inline-flex flex-wrap items-center gap-2 pl-4 font-medium text-slate-700">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap"><CornerDownRight className="text-slate-400" aria-hidden="true" size={14}/>{row.label}</span>
+      {archiveSearch&&!row.q.historyOnly&&<span className="rounded bg-emerald-100 px-1 text-xs text-emerald-900">Corrispondenza</span>}
+    </span>;
+    if(row.count===1)return <span>{row.label}</span>;
+    const Icon=row.open?ChevronDown:ChevronRight;
+    return <button type="button" aria-expanded={row.open}
+      aria-label={`${row.open?"Chiudi":"Mostra"} le ${row.count} versioni di ${row.number}`}
+      className="inline-flex min-h-10 items-center gap-1 rounded text-left font-semibold text-emerald-800 hover:underline"
+      onClick={()=>setExpanded(previous=>{
+        const next=new Set(previous);
+        if(next.has(row.root))next.delete(row.root);else next.add(row.root);
+        return next;
+      })}>
+      <Icon aria-hidden="true" size={18}/>{row.label}
+      <span className="rounded-full bg-emerald-50 px-2 text-xs">{row.count}</span>
+    </button>;
+  }
   const totals=commercial?.summary;
   const summaryCards=[
     {key:"vinto" as const,label:"Preventivi vinti",border:"border-emerald-200",text:"text-emerald-700"},
@@ -76,33 +97,38 @@ export default function PreventiviPage(){
       {summaryError&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">Le statistiche non sono disponibili. Verifica la connessione prima di cambiare gli esiti.</div>}
       {statusError&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{statusError}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full sm:w-96">
+        <div className="relative w-full sm:max-w-lg">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"/>
           <input type="search" aria-label="Cerca preventivo"
-            placeholder="Numero, cliente, riferimenti, articolo o RAL"
+            placeholder="Numero, cliente, riferimenti…"
+            title="Cerca per numero, cliente, riferimento interno o cliente, articolo o RAL"
             className="w-full rounded-lg border border-slate-200 py-2 pl-10 pr-3 text-sm"
-            value={search} onChange={e=>setSearch(e.target.value)}/>
+            value={search} onChange={e=>{setSearch(e.target.value);setExpanded(new Set());}}/>
         </div>
         <Link to="/preventivi/new" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white sm:w-auto">
           <Plus size={16}/>Nuovo preventivo
         </Link>
       </div>
-      {/* Phone: cards instead of a seven-column horizontal scrolling table. */}
+      {/* Mobile cards and desktop table use the same revision tree. */}
       <div className="space-y-3 md:hidden" aria-label="Elenco preventivi">
         {isLoading&&<p className="rounded-lg bg-white p-4 text-sm text-slate-600">Caricamento preventivi...</p>}
         {isError&&<p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error.message}</p>}
-        {!isLoading&&(!quotes||quotes.length===0)&&<p className="rounded-lg bg-white p-4 text-sm text-slate-600">Nessun preventivo trovato.</p>}
-        {quotes?.map(q=>{
+        {!isLoading&&!isError&&(!quotes||quotes.length===0)&&<p className="rounded-lg bg-white p-4 text-sm text-slate-600">Nessun preventivo trovato.</p>}
+        {rows.map(row=>{
+          const {q}=row;
+          if(row.open&&!row.child)return <div key={row.root} className="rounded-lg border bg-white px-3">{numberCell(row)}</div>;
+          const refs=quoteReferences(q.dataJson);
           const draft=quoteIsDraft(q.dataJson);
           const latest=latestById.get(q.id);
-          return <article key={q.id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          return <article key={row.child?"rev-"+q.id:row.root} className={`space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${row.child?"ml-3 border-l-4 border-l-emerald-300":""}`}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs text-slate-500">Preventivo {quoteDocumentNumber(q.dataJson)??q.id} · Revisione {q.rev}</p>
+                <p className="text-xs text-slate-500">{numberCell(row)} · Rev. {q.rev??1}</p>
                 <p className="mt-1 text-xs text-slate-500">Creato il {formatDate(q.createdAt)}</p>
                 <h3 className="mt-1 break-words font-semibold text-slate-900">{q.client||"(senza cliente)"}</h3>
                 {savedQuoteHasIncompleteCosts(q.dataJson)&&<p className="text-xs font-semibold text-amber-800">Attribuzione dei costi incompleta</p>}
-                {q.reference&&<p className="mt-1 break-words text-xs text-slate-600">{q.reference}</p>}
+                <p className="mt-1 break-words text-xs text-slate-600">Rif. interno: {q.reference||refs.internal||"—"}</p>
+                <p className="break-words text-xs text-slate-600">Rif. cliente: {refs.customer||"—"}</p>
               </div>
               {draft&&<span className="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Bozza</span>}
             </div>
@@ -131,13 +157,14 @@ export default function PreventiviPage(){
         })}
       </div>
       <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white md:block">
-        <table className="w-full min-w-[790px] text-sm">
+        <table className="w-full min-w-[950px] text-sm">
           <thead className="border-b bg-slate-50">
             <tr>
               <th className="p-3 text-left">Numero</th>
               <th className="p-3 text-left">Data creazione</th>
               <th className="p-3 text-left">Cliente</th>
-              <th className="p-3 text-left">Riferimento</th>
+              <th className="p-3 text-left">Riferimento interno</th>
+              <th className="p-3 text-left">Riferimento cliente</th>
               <th className="p-3 text-left">Rev.</th>
               <th className="p-3 text-right">Totale</th>
               <th className="p-3 text-left">Esito commerciale</th>
@@ -145,21 +172,27 @@ export default function PreventiviPage(){
             </tr>
           </thead>
           <tbody>
-            {isLoading&&<tr><td colSpan={8} className="p-5 text-center text-slate-500">Caricamento preventivi...</td></tr>}
-            {isError&&<tr><td colSpan={8} className="p-5 text-red-700">{error.message}</td></tr>}
-            {quotes?.map(q=>{
+            {isLoading&&<tr><td colSpan={9} className="p-5 text-center text-slate-500">Caricamento preventivi...</td></tr>}
+            {isError&&<tr><td colSpan={9} className="p-5 text-red-700">{error.message}</td></tr>}
+            {rows.map(row=>{
+              const {q}=row;
+              if(row.open&&!row.child)return <tr key={row.root} className="border-b bg-emerald-50/60">
+                <th scope="row" colSpan={9} className="px-3 text-left">{numberCell(row)}</th>
+              </tr>;
+              const refs=quoteReferences(q.dataJson);
               const draft=quoteIsDraft(q.dataJson);
               const latest=latestById.get(q.id);
-              return <tr key={q.id} className="border-b border-slate-100 hover:bg-slate-50">
-                <td className="p-3 whitespace-nowrap text-slate-500 tabular-nums">{quoteDocumentNumber(q.dataJson)??q.id}</td>
+              return <tr key={row.child?"rev-"+q.id:row.root} className={`border-b border-slate-100 hover:bg-slate-50 ${row.child?"bg-slate-50/50":""}`}>
+                <td className="p-3 whitespace-nowrap text-slate-500 tabular-nums">{numberCell(row)}</td>
                 <td className="p-3 whitespace-nowrap text-slate-500">{formatDate(q.createdAt)}</td>
                 <td className="p-3 font-medium text-slate-800">
                   <Link className="text-emerald-700 hover:underline" to={`/preventivi/${q.id}`}>{q.client||"(senza cliente)"}</Link>{savedQuoteHasIncompleteCosts(q.dataJson)&&<div className="text-xs font-semibold text-amber-800">Costi incompleti</div>}
                   {draft&&<span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Bozza</span>}
                 </td>
-                <td className="p-3 text-slate-600">{q.reference}</td>
-                <td className="p-3 text-slate-500">{q.rev}</td>
-                <td className="p-3 text-right font-mono text-slate-700">{draft?"Da completare":q.totalFinal!==null?formatEuro(Number(q.totalFinal)):"—"}<FormulaTooltip label="Totale preventivo" formula={CALCULATION_FORMULAS.quote.quoteTotal}/></td>
+                <td className="max-w-48 break-words p-3 text-slate-600">{q.reference||refs.internal||"—"}</td>
+                <td className="max-w-48 break-words p-3 text-slate-600">{refs.customer||"—"}</td>
+                <td className="p-3 text-slate-500">{q.rev??1}</td>
+                <td className="whitespace-nowrap p-3 text-right font-mono text-slate-700">{draft?"Da completare":q.totalFinal!==null?formatEuro(Number(q.totalFinal)):"—"}<FormulaTooltip label="Totale preventivo" formula={CALCULATION_FORMULAS.quote.quoteTotal}/></td>
                 <td className="p-3">
                   {draft?<span className="text-xs text-amber-800">Bozza, non conteggiata</span>:
                     latest?<select
@@ -178,7 +211,7 @@ export default function PreventiviPage(){
                 </td>
               </tr>;
             })}
-            {!isLoading&&(!quotes||quotes.length===0)&&<tr><td colSpan={8} className="p-6 text-center text-slate-500">Nessun preventivo trovato.</td></tr>}
+            {!isLoading&&!isError&&(!quotes||quotes.length===0)&&<tr><td colSpan={9} className="p-6 text-center text-slate-500">Nessun preventivo trovato.</td></tr>}
           </tbody>
         </table>
       </div>
