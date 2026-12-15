@@ -1,8 +1,8 @@
 import {describe,expect,it} from "vitest";
-import {formatQuoteNumeric,parseQuoteNumericDraft,roundQuoteNumeric,validQuoteNumericDraft} from "./QuoteNumericInput";
+import {formatQuoteHours,formatQuoteNumeric,parseQuoteNumericDraft,roundQuoteNumeric,validQuoteNumericDraft} from "./QuoteNumericInput";
 
 describe("Preventivo Una Tantum: editable numeric fields",()=>{
-  it("supports precise per-piece labor hours without changing standard numeric precision",()=>{
+  it("supports explicit precision on generic numeric fields",()=>{
     expect(formatQuoteNumeric(100/105,"decimal",6)).toBe("0,952381");
     expect(parseQuoteNumericDraft("0,952381","decimal",6)).toBeCloseTo(0.952381,10);
     expect(validQuoteNumericDraft("0,952381","decimal")).toBe(false);
@@ -26,7 +26,7 @@ describe("Preventivo Una Tantum: editable numeric fields",()=>{
     expect(formatQuoteNumeric(50,"euro")).toBe("50,00");
     expect(roundQuoteNumeric(12.345,"euro")).toBeCloseTo(12.35);
   });
-  it("allows maximum one decimal for quantities and hours",()=>{
+  it("allows one decimal for ordinary decimal fields",()=>{
     for(const raw of ["10","10,1","10.1","0,","",",5"]){
       expect(validQuoteNumericDraft(raw,"decimal"),raw).toBe(true);
     }
@@ -66,4 +66,19 @@ describe("Preventivo Una Tantum: editable numeric fields",()=>{
     expect(formatQuoteNumeric(null,"integer")).toBe("");
     expect(roundQuoteNumeric(4,"integer")).toBe(4);
   });
+});
+
+it("presents durations to the nearest minute and edits at most two decimal places",()=>{
+  for(const [raw,display] of [["0","0h 00'"],["0,1","0h 06'"],["1,5","1h 30'"],["1.75","1h 45'"],["999,99","999h 59'"]]){
+    expect(formatQuoteHours(parseQuoteNumericDraft(raw,"hours"))).toBe(display);
+  }
+  expect(formatQuoteHours(null)).toBe("");
+  expect(formatQuoteHours(1.9999)).toBe("2h 00'");
+  expect(formatQuoteNumeric(1.754,"hours")).toBe("1,75");
+  for(const raw of ["1,755","1.999","-1","1h 30'","1e2"])expect(validQuoteNumericDraft(raw,"hours")).toBe(false);
+});
+it("limits new quantities to 999999",()=>{
+  expect(parseQuoteNumericDraft("999999","quantity")).toBe(999999);
+  expect(validQuoteNumericDraft("1000000","quantity")).toBe(false);
+  expect(validQuoteNumericDraft("999999,1","quantity")).toBe(false);
 });

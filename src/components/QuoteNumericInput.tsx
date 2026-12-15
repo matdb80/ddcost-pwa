@@ -1,8 +1,15 @@
 import {useEffect,useRef,useState} from "react";
 import type {InputHTMLAttributes} from "react";
 
-export type QuoteNumericKind = "euro" | "decimal" | "percent" | "integer";
-export const quoteNumericDecimals = (kind:QuoteNumericKind):number => kind==="euro"?2:kind==="integer"?0:1;
+export type QuoteNumericKind = "euro" | "decimal" | "percent" | "integer" | "hours" | "quantity";
+export const quoteNumericDecimals = (kind:QuoteNumericKind):number => kind==="euro" || kind==="hours"?2:kind==="integer"?0:1;
+
+/** Round only the displayed duration. Never derive billable hours from this label. */
+export function formatQuoteHours(value:number|null|undefined):string {
+  if(value==null || !Number.isFinite(value))return "";
+  const minutes=Math.round(value*60);
+  return `${Math.floor(minutes/60)}h ${String(minutes%60).padStart(2,"0")}'`;
+}
 
 export function formatQuoteNumeric(value:number|null|undefined,kind:QuoteNumericKind,fractionDigits=quoteNumericDecimals(kind)):string {
   if(value===null || value===undefined || !Number.isFinite(value))return "";
@@ -20,7 +27,8 @@ export function validQuoteNumericDraft(raw:string,kind:QuoteNumericKind,fraction
   if(raw==="")return true;
   // Interi positivi (es. settimane di consegna): solo cifre, niente separatori.
   if(kind==="integer")return /^\d*$/.test(raw);
-  const decimals=fractionDigits;
+  if(kind==="quantity" && (raw.split(/[.,]/)[0].length>6 || Number(raw.replace(",","."))>999999))return false;
+  const decimals=kind==="hours"?2:fractionDigits;
   return new RegExp("^\\d*(?:[.,]\\d{0,"+decimals+"})?$").test(raw);
 }
 
@@ -56,6 +64,7 @@ export default function QuoteNumericInput({
   fractionDigits?:number;
 } & Omit<InputHTMLAttributes<HTMLInputElement>,
   "value"|"onChange"|"type"|"inputMode"|"step"|"min"|"max">) {
+  const [editingHours,setEditingHours]=useState(false);
   const focused=useRef(false);
   const edited=useRef(false);
   const [draft,setDraft]=useState(()=>formatQuoteNumeric(value,kind,fractionDigits));
@@ -69,8 +78,12 @@ export default function QuoteNumericInput({
     type="text" inputMode={kind==="integer"?"numeric":"decimal"} autoComplete="off"
     disabled={disabled}
     className={className}
-    value={draft}
-    onFocus={()=>{focused.current=true;edited.current=false;}}
+    value={kind==="hours" && !editingHours ? formatQuoteHours(value) : draft}
+    onFocus={()=>{
+      focused.current=true;
+      edited.current=false;
+      if(kind==="hours")setEditingHours(true);
+    }}
     onChange={event=>{
       const text=event.target.value;
       if(!validQuoteNumericDraft(text,kind,fractionDigits))return;
@@ -83,6 +96,7 @@ export default function QuoteNumericInput({
     }}
     onBlur={()=>{
       focused.current=false;
+      if(kind==="hours")setEditingHours(false);
       if(!edited.current){
         setDraft(formatQuoteNumeric(value,kind,fractionDigits));
         return; // Never round historic values merely from focus/blur.

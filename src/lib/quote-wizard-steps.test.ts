@@ -384,3 +384,13 @@ describe("v20: passo «Consegna stimata (settimane)» nel wizard mobile",()=>{
     }
   });
 });
+
+it("uses the same time input for common, per-row and setup hours",()=>{
+  const steps=buildQuoteWizardSteps(blankQuote());
+  expect(steps.find(s=>s.field==="lavoro_ore_totali")?.numeric).toBe("hours");
+  const detailed=buildQuoteWizardSteps({...blankQuote(),lavoro_modalita:"per_prodotto"},true);
+  const i=detailed.findIndex(s=>s.field==="lavoro_h");
+  expect(detailed[i].numeric).toBe("hours");
+  expect(detailed[i+1]).toMatchObject({field:"attrezzaggi_h",numeric:"hours"});
+  expect(detailed.find(s=>s.field==="quantita")?.numeric).toBe("quantity");
+});

@@ -451,7 +451,7 @@ export default function QuoteMobileWizard(props:Props){
           <QuoteNumericInput key={current.id} id="wizard-input"
             className={inputClass+(field==="quantita"&&(value===""||value===null||value===undefined)?" quote-quantity-attention":"")}
             kind={current.numeric}
-            fractionDigits={field==="prezzo_serie"?4:field==="lavoro_h" && (doc.lavoro_modalita==="per_pezzo" || doc.lavoro_modalita==="per_prodotto") ? 6 : undefined}
+            fractionDigits={field==="prezzo_serie"?4:current.numeric==="percent"?2:undefined}
             optional={field==="prezzo_serie"||field==="valore_forfait"||field==="quantita"||field==="prezzo_manuale"||field==="target_totale"||field==="consegna_settimane"}
             placeholder={field==="quantita"?"Inserisci la quantità":undefined}
             disabled={locked}

@@ -13,7 +13,7 @@ export type QuoteWizardStep = {
   id:string; title:string; section:string; hint:string;
   field?:string; index?:number; required?:boolean;
   kind?:"text"|"select"|"number"|"textarea"|"checkbox"|"multiselect";
-  numeric?:"euro"|"decimal"|"percent"|"integer";
+  numeric?:"euro"|"decimal"|"percent"|"integer"|"hours"|"quantity";
   advanced?:boolean;
   maxLength?:number;
 };
@@ -38,7 +38,7 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
       {field:"lavoro_modalita",kind:"select"}));
     if(doc.lavoro_modalita==="complessivo")steps.push(step("lavoro_ore_totali","Ore totali di lavorazione dell'offerta","Attribuzione dei costi comuni",
       "Inserisci il monte ore una sola volta. Sarà ripartito sulle righe in proporzione al numero di pezzi, conservando il totale inserito.",
-      {field:"lavoro_ore_totali",kind:"number",numeric:"decimal",required:true}));
+      {field:"lavoro_ore_totali",kind:"number",numeric:"hours",required:true}));
   }
   // Historical documents keep their original per-product treatment fields.
   // Newer quotes handle treatments in one dedicated block after all product
@@ -52,7 +52,7 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
     add("descrizione","Che prodotto vuoi preventivare?","Descrivi l'articolo o la lavorazione: massimo 60 caratteri, spazi inclusi.",{kind:"text",required:true,maxLength:QUOTE_PRODUCT_DESCRIPTION_MAX_LENGTH});
     if(isSeries(product)){
       add("codice","Codice articolo","Codice dell’articolo di serie, obbligatorio.",{kind:"text",required:true});
-      add("quantita","Quanti pezzi?","Quantità dell’articolo di serie.",{kind:"number",numeric:"decimal",required:true});
+      add("quantita","Quanti pezzi?","Quantità dell’articolo di serie.",{kind:"number",numeric:"quantity",required:true});
       add("prezzo_serie","Prezzo unitario base (€/pz)","Prezzo lordo unitario di vendita, prima degli sconti e del supplemento RAL.",{kind:"number",numeric:"euro",required:true});
       add("sconto_serie","Sconto di serie","Sconto applicato al prezzo base: una, due o tre percentuali separate da + (es. 50+15%). Facoltativo.",{kind:"text"});
       return;
@@ -65,7 +65,7 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
     if(advanced)add("codice","Codice articolo","Codice interno, se già disponibile.",{kind:"text",advanced:true});
     add("gruppo_merceologico","Gruppo merceologico","Seleziona il gruppo di appartenenza.",{kind:"select",required:true});
     add("materiale_prodotto","Materiale del prodotto","Scegli il materiale principale.",{kind:"select",required:true});
-    add("quantita","Quanti pezzi?","La quantità serve anche a ripartire i costi comuni.",{kind:"number",numeric:"decimal",required:true});
+    add("quantita","Quanti pezzi?","La quantità serve anche a ripartire i costi comuni.",{kind:"number",numeric:"quantity",required:true});
     add("costo_materiale_noto","Conosco il costo del materiale","Seleziona se conosci già il costo per pezzo. Altrimenti lo calcoliamo dalla geometria e dal prezzo al kg.",{kind:"checkbox"});
     if(product.costo_materiale_noto===false){
       add("geometria_materiale","Geometria del materiale",QUOTE_MATERIAL_HELP,{kind:"select",required:true});
@@ -78,10 +78,10 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
     if(doc.lavoro_modalita!=="complessivo")add("lavoro_h",
       doc.lavoro_modalita==="per_pezzo"?"Ore di lavorazione per singolo pezzo (modalità precedente)":"Ore di lavorazione di questo prodotto",
       doc.lavoro_modalita==="per_pezzo"?"Modalità precedente: tempo per un pezzo, moltiplicato per la quantità. Puoi convertirlo al passo di imputazione delle ore.":"Inserisci le ore per produrre tutti i pezzi della riga: 16 ore per 10 pezzi equivalgono a 1,6 ore per pezzo.",
-      {kind:"number",numeric:"decimal"});
+      {kind:"number",numeric:"hours"});
     if(advanced){
+      add("attrezzaggi_h","Ore complessive di attrezzaggio","Tempo di preparazione relativo a questo prodotto.",{kind:"number",numeric:"hours",advanced:true});
       add("costo_lavoro","Costo orario manodopera","Tariffa di lavorazione in €/ora.",{kind:"number",numeric:"euro",advanced:true});
-      add("attrezzaggi_h","Ore complessive di attrezzaggio","Tempo di preparazione relativo a questo prodotto.",{kind:"number",numeric:"decimal",advanced:true});
     }
     if(version<2){
       add("trattamenti_cad","Trattamenti per pezzo","Costo €/pezzo del documento storico.",{kind:"number",numeric:"euro"});

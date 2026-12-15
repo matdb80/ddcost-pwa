@@ -249,10 +249,10 @@ it("recalculates a saved draft, redistributes the common hours and persists the 
   const doc={...blankQuote(),stato_preventivo:"bozza",lavoro_ore_totali:100,
     prodotti:[50,25,30].map(quantita=>({...blankProduct(),quantita}))};
   mount(doc);
-  await waitFor(()=>expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("47,619"));
+  await waitFor(()=>expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("47h 37'"));
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("5.250,00");
   fireEvent.change(screen.getByLabelText("Ore totali di lavorazione dell'offerta"),{target:{value:"105"}});
-  await waitFor(()=>expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("50"));
+  await waitFor(()=>expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("50h 00'"));
   fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
@@ -266,8 +266,8 @@ it("keeps legacy quotes unchanged until the labor allocation is explicitly selec
   await waitFor(()=>expect(screen.getByLabelText("Totale preventivo").textContent).toContain("987,65"));
   fireEvent.click(screen.getByRole("button",{name:"Modifica"}));
   fireEvent.change(screen.getByLabelText("Imputazione ore di lavorazione"),{target:{value:"complessivo"}});
-  await waitFor(()=>expect((screen.getByLabelText("Ore totali di lavorazione dell'offerta") as HTMLInputElement).value).toBe("50"));
-  expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("12,5");
+  await waitFor(()=>expect((screen.getByLabelText("Ore totali di lavorazione dell'offerta") as HTMLInputElement).value).toBe("50h 00'"));
+  expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("12h 30'");
   fireEvent.change(screen.getByLabelText("Imputazione ore di lavorazione"),{target:{value:"per_prodotto"}});
   expect(screen.getAllByText("Ore lavoro prodotto")).toHaveLength(2);
 });
@@ -278,11 +278,11 @@ it("does not present a missing draft calculation as a zero total",async()=>{
 it("keeps precise allocated per-product hours when a field is focused without editing",async()=>{
   mount({...blankQuote(),stato_preventivo:"bozza",lavoro_ore_totali:100,
     prodotti:[50,25,30].map(quantita=>({...blankProduct(),quantita}))});
-  await waitFor(()=>expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("47,619"));
+  await waitFor(()=>expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("47h 37'"));
   fireEvent.change(screen.getByLabelText("Imputazione ore di lavorazione"),{target:{value:"per_prodotto"}});
   const hours=screen.getAllByLabelText("Ore lavoro prodotto")[0] as HTMLInputElement;
-  expect(hours.value).toBe("47,619048");
-  fireEvent.focus(hours);fireEvent.blur(hours);
+  expect(hours.value).toBe("47h 37'");
+  fireEvent.focus(hours);expect(hours.value).toBe("47,62");fireEvent.blur(hours);
   fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
@@ -309,9 +309,9 @@ it("preserves a quote saved in the old per-piece mode until explicit conversion"
   mount({...blankQuote(),stato_preventivo:"bozza",lavoro_modalita:"per_pezzo",
     prodotti:[{...blankProduct(),quantita:10,lavoro_h:16,materiale_cad:1,trattamenti_cad:1}]});
   await waitFor(()=>expect(screen.getByLabelText("Totale preventivo").textContent).toContain("8.443,75"));
-  expect((screen.getByLabelText("Ore lavoro / pezzo") as HTMLInputElement).value).toBe("16");
+  expect((screen.getByLabelText("Ore lavoro / pezzo") as HTMLInputElement).value).toBe("16h 00'");
   fireEvent.change(screen.getByLabelText("Imputazione ore di lavorazione"),{target:{value:"per_prodotto"}});
-  expect((screen.getByLabelText("Ore lavoro prodotto") as HTMLInputElement).value).toBe("160");
+  expect((screen.getByLabelText("Ore lavoro prodotto") as HTMLInputElement).value).toBe("160h 00'");
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("8.443,75");
   fireEvent.change(screen.getByLabelText("Ore lavoro prodotto"),{target:{value:"16"}});
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("883,75");
@@ -1563,4 +1563,30 @@ it("mirrors quantities immediately in both directions, independently per product
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>p.quantita)).toEqual([2,5]);
+});
+
+it("edits decimal hours, places setup immediately after labor and never bills rounded minutes",async()=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",lavoro_modalita:"per_prodotto",
+    prodotti:[{...blankProduct(),quantita:2,costo_lavoro:24}]});
+  const hours=await screen.findByLabelText("Ore lavoro prodotto") as HTMLInputElement;
+  const setup=screen.getByLabelText("Ore attrezzaggio") as HTMLInputElement;
+  const inputs=Array.from(document.querySelectorAll("input"));
+  expect(inputs[inputs.indexOf(hours)+1]).toBe(setup);
+  for (const [field,raw,display] of [[hours,"1,5","1h 30'"],[setup,"1.75","1h 45'"],[hours,"1,33","1h 20'"]] as const){
+    fireEvent.focus(field);
+    fireEvent.change(field,{target:{value:raw}});
+    expect(field.value).toBe(raw);
+    fireEvent.blur(field);
+    expect(field.value).toBe(display);
+  }
+  fireEvent.focus(hours);
+  expect(hours.value).toBe("1,33");
+  fireEvent.change(hours,{target:{value:"1,335"}});
+  expect(hours.value).toBe("1,33");
+  fireEvent.blur(hours);
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
+  const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
+  expect(saved.prodotti[0]).toMatchObject({lavoro_h:1.33,attrezzaggi_h:1.75});
+  expect(calculateQuote(saved).prodotti[0].costo_primo_cad).toBeCloseTo((1.33+1.75)*24/2,8);
 });

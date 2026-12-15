@@ -28,7 +28,7 @@ import { buildQuoteMailto, openMailClient, canShareFiles, shareQuotePdfFile, dow
 import { buildQuotePdfFile } from "@/lib/quote-pdf-file";
 import { buildQuoteAttachmentPages } from "@/lib/quote-attachment-pages";
 import { buildQuoteWizardSteps, quoteWizardStepError } from "@/lib/quote-wizard-steps";
-import QuoteNumericInput, {type QuoteNumericKind} from "@/components/QuoteNumericInput";
+import QuoteNumericInput, {formatQuoteHours,type QuoteNumericKind} from "@/components/QuoteNumericInput";
 import LaborCostField from "@/components/LaborCostField";
 import ArticleCodeInput from "@/components/ArticleCodeInput";
 import StandardBlackFinish from "@/components/StandardBlackFinish";
@@ -58,11 +58,11 @@ const euroDetailed = (v: unknown) => val(v).toLocaleString("it-IT", { minimumFra
 
 
 const fields: Array<{key:string;label:string;shortLabel:string;kind:QuoteNumericKind;optional?:boolean}> = [
-  {key:"quantita",label:"Quantità (pezzi)",shortLabel:"Quantità",kind:"decimal"},
-  {key:"lavoro_h",label:"Lavorazione ore totali",shortLabel:"Ore lavorazione",kind:"decimal"},
+  {key:"quantita",label:"Quantità (pezzi)",shortLabel:"Quantità",kind:"quantity"},
+  {key:"lavoro_h",label:"Lavorazione ore totali",shortLabel:"Ore lavorazione",kind:"hours"},
+  {key:"attrezzaggi_h",label:"Attrezzaggio ore totali",shortLabel:"Ore attrezzaggio",kind:"hours"},
   {key:"trattamenti_cad",label:"Trattamenti €/pezzo",shortLabel:"Trattamenti €/pz",kind:"euro"},
   {key:"costo_lavoro",label:"Costo lavoro €/h",shortLabel:"Costo €/h",kind:"euro"},
-  {key:"attrezzaggi_h",label:"Attrezzaggio ore totali",shortLabel:"Ore attrezzaggio",kind:"decimal"},
   {key:"ricarico_spese",label:"Spese generali (%)",shortLabel:"Spese gen. %",kind:"percent"},
   {key:"margine",label:"Margine (%)",shortLabel:"Margine %",kind:"percent"},
 ];
@@ -738,7 +738,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     const suggested=suggestedProductValue(p,"quantita");
     return <label className="flex min-w-0 flex-col gap-1 text-xs">
       <span className={top?"flex min-h-7 items-center font-medium":"font-medium text-slate-600"}>Quantità</span>
-      <QuoteNumericInput kind="decimal" optional syncEmpty disabled={locked}
+      <QuoteNumericInput kind="quantity" optional syncEmpty disabled={locked}
         id={`quote-product-${index}-quantita${top?"-top":""}`}
         aria-label={top?"Quantità prima del codice":"Quantità"}
         className={compactInputClass+" "+(empty?"quote-quantity-attention":suggested?suggestedInputClass:normalInputClass)}
@@ -1007,7 +1007,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                   </label>
                 {laborOverall && <label className="flex shrink-0 flex-col gap-1 text-xs">
                   <span className="font-medium">Ore totali<br/>lavorazione</span>
-                  <QuoteNumericInput kind="decimal" aria-label="Ore totali di lavorazione dell'offerta" style={{width:"calc(6ch + 1.25rem)"}} size={6} value={doc.lavoro_ore_totali ?? 0} disabled={locked}
+                  <QuoteNumericInput kind="hours" aria-label="Ore totali di lavorazione dell'offerta" style={{width:"calc(9ch + 1.25rem)"}} size={9} value={doc.lavoro_ore_totali ?? 0} disabled={locked}
                     onChange={value=>update("lavoro_ore_totali",value,true)}
                     className={compactInputClass+" "+normalInputClass}/>
                 </label>}
@@ -1180,9 +1180,8 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
             onChange={value=>updateProduct(index,"oggetto_modifica",value)}/>
           <QuoteMaterialCostFields product={p} disabled={locked} placement="dimensions"
             onChange={(key,value)=>updateProduct(index,key,value)}/>
-          <div className="grid grid-cols-2 gap-x-2 gap-y-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8">
+          <div className="quote-row-inputs grid items-end gap-2">
             {fields.map(f=>{
-              if(f.key==="attrezzaggi_h")return null;
               if(f.key==="trattamenti_cad" && !legacyCostModel && sharedTreatmentMode!=="per_prodotto")return null;
               const highlighted=suggestedProductValue(p,f.key);
               if(f.key==="quantita")return <div key={f.key}>{quantityField(p,index,false)}</div>;
@@ -1196,7 +1195,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               if(f.key==="lavoro_h" && laborOverall)return <div key={f.key} className="flex min-w-0 flex-col gap-1 text-xs">
                 <span className="font-medium text-slate-600">Ore lavoro attribuite</span>
                 <output aria-label={`Ore lavoro attribuite al prodotto ${index+1}`} className={compactInputClass+" border-slate-200 bg-slate-100"}>
-                  {preview ? Number(preview.prodotti[index].lavoro_ore_totali).toLocaleString("it-IT",{maximumFractionDigits:4}) : "—"}
+                  {preview ? formatQuoteHours(preview.prodotti[index].lavoro_ore_totali) || "—" : "—"}
                 </output>
               </div>;
               return <div key={f.key} className={f.key==="trattamenti_cad"?"col-span-2 grid grid-cols-2 gap-2":"contents"}>
@@ -1204,7 +1203,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               <label className="flex min-w-0 flex-col gap-1 text-xs">
                 <span className="truncate font-medium text-slate-600" title={fieldLabel}>{shortLabel}</span>
                 <QuoteNumericInput kind={f.kind} optional={f.optional} disabled={locked}
-                  fractionDigits={f.key==="lavoro_h" && (laborPerPiece || doc.lavoro_modalita==="per_prodotto") ? 6 : undefined}
+                  fractionDigits={f.kind==="percent"?2:undefined}
                   id={`quote-product-${index}-${f.key}`}
                   className={compactInputClass+" "+(highlighted?suggestedInputClass:normalInputClass)}
                   title={highlighted?suggestedHint:fieldLabel}
@@ -1240,10 +1239,6 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
           </div>
           <div className="overflow-x-auto rounded bg-slate-50" aria-label={`Costi e prezzo prodotto ${index+1}`}>
           <div className="grid grid-flow-col auto-cols-[minmax(105px,1fr)] items-end gap-2 px-2 py-2 text-xs [&>span>b]:block">
-            <label className="flex min-w-0 flex-col gap-1">
-              <span>Ore attrezzaggio</span>
-              <QuoteNumericInput kind="decimal" disabled={locked} value={p.attrezzaggi_h??0} className={compactInputClass+" "+normalInputClass} onChange={value=>updateProduct(index,"attrezzaggi_h",value)}/>
-            </label>
             <span>Costo primo €/pz: <b>{euro(preview?.prodotti?.[index]?.costo_primo_cad)}<FormulaTooltip label="Costo primo per pezzo" formula={CALCULATION_FORMULAS.quote.productDirectCost}/></b></span>
             {!legacyCostModel && <span>Progettazione comune €/pz: <b>{euroDetailed(preview?.prodotti?.[index]?.progettazione_comune_cad)}<FormulaTooltip label="Progettazione comune per pezzo" formula={CALCULATION_FORMULAS.quote.engineeringPerPiece}/></b></span>}
             {!legacyCostModel && sharedTreatmentMode === "globale" && <span>Trattamenti comuni €/pz: <b>{euroDetailed(preview?.prodotti?.[index]?.trattamenti_globali_cad)}<FormulaTooltip label="Trattamenti comuni per pezzo" formula={CALCULATION_FORMULAS.quote.globalTreatmentPerPiece}/></b></span>}

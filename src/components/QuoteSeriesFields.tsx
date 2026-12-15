@@ -26,7 +26,7 @@ export default function QuoteSeriesFields({product,calculated,ral,disabled,onCha
   return <div className="space-y-3">
     <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1.5fr)] xl:grid-cols-[5rem_1.2fr_2fr_6rem_10rem_9rem]">
       <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Quantità</span>
-        <QuoteNumericInput kind="decimal" optional syncEmpty aria-label="Quantità prima del codice" disabled={disabled}
+        <QuoteNumericInput kind="quantity" optional syncEmpty aria-label="Quantità prima del codice" disabled={disabled}
           className={inputClass} value={product.quantita??null} onChange={v=>onChange("quantita",v)}/>
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Codice articolo *</span>
@@ -36,7 +36,7 @@ export default function QuoteSeriesFields({product,calculated,ral,disabled,onCha
         <input className={inputClass} disabled={disabled} required maxLength={QUOTE_PRODUCT_DESCRIPTION_MAX_LENGTH} value={product.descrizione??""} onChange={e=>onChange("descrizione",e.target.value)}/>
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Quantità *</span>
-        <QuoteNumericInput kind="decimal" optional syncEmpty required disabled={disabled} className={inputClass} value={product.quantita??null} onChange={v=>onChange("quantita",v)}/>
+        <QuoteNumericInput kind="quantity" optional syncEmpty required disabled={disabled} className={inputClass} value={product.quantita??null} onChange={v=>onChange("quantita",v)}/>
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-xs"><span>Prezzo unitario base €/pz *</span>
         <QuoteNumericInput kind="euro" fractionDigits={4} optional required disabled={disabled} className={inputClass} value={basePrice} onChange={v=>onChange("prezzo_serie",v)}/>
