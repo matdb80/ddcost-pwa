@@ -1,3 +1,4 @@
+import {naturalTreatmentMessage,sharedTreatmentPlan,treatmentRefreshNeeded} from "@/lib/quote-treatments";
 import QuoteProductImage, {useProductImages} from "@/components/QuoteProductImage";
 import {useQuotePreparation} from "@/components/QuotePreparation";
 import QuoteBalance from "@/components/QuoteBalance";
@@ -196,6 +197,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   const create = trpc.quote.create.useMutation();
   const overwrite = trpc.quote.update.useMutation();
   const savingRef = useRef(false);
+  const treatmentApprovals = useRef(new Map<number,string>());
   const revise = trpc.quote.saveRevision.useMutation();
   const saveDraftMutation=trpc.quote.saveDraft.useMutation();
   const finalizeDraftMutation=trpc.quote.finalizeDraft.useMutation();
@@ -221,6 +223,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
         });
         parsed.oggetti_modifica_personalizzati = Array.from(catalogSet);
       }
+      treatmentApprovals.current.clear();
       setRenamedEditToken(undefined);
       let corrected=parsed,refreshError="";
       try{corrected=refreshQuoteSeriesRal(parsed);}catch(e){refreshError=(e as Error).message;}
@@ -239,9 +242,14 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
     }
   }, [data, isNew]);
   const work=useQuotePreparation(isNew||!readOnly,doc.tempo_preparazione,isNew);
+  const oldAllocation = treatmentRefreshNeeded(doc);
+  const beginEdit = () => {
+    if (oldAllocation) setDirtyCalculation(true);
+    setReadOnly(false);
+  };
   const changed=isNew
     ? JSON.stringify(doc)!==JSON.stringify(newQuoteWithClientNote())
-    : Boolean(data) && JSON.stringify(doc)!==baseline;
+    : Boolean(data) && ((!readOnly && oldAllocation) || JSON.stringify(doc)!==baseline);
   const hasPendingLocalInput=Boolean(newGroupIndex!==null&&newGroupName.trim())||wizardLocalDirty;
   const unsavedChanges=work.unrecorded||(changed && (isNew || !readOnly))||hasPendingLocalInput;
   const isSavedDraft=doc.stato_preventivo==="bozza";
@@ -259,10 +267,28 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
     window.addEventListener("beforeunload",handler);
     return()=>window.removeEventListener("beforeunload",handler);
   },[unsavedChanges]);
+  // Approve only the exact row, code and amount. Reverted edits keep the
+  // previous approval. No background calculation should ever open a dialog.
+  const confirmTreatment = (index:number, amount:number|null) => {
+    const row=doc.prodotti[index] as Product;
+    if (amount==null || amount<=0 || isFixedPrice(row) || !isNaturalTemporaryCode(row.codice)) return true;
+    const token=JSON.stringify([row.codice,amount]);
+    if (treatmentApprovals.current.get(index)===token) return true;
+    if (!window.confirm(naturalTreatmentMessage(index))) return false;
+    treatmentApprovals.current.set(index,token);
+    return true;
+  };
+  // Also cover a cost entered before generating a raw code, a copied row,
+  // or a previously hidden cost reactivated by switching treatment mode.
+  function confirmActiveTreatments() {
+    if (readOnly || (Number(doc.costi_comuni_versione)>=2 && treatmentMode(doc)!=="per_prodotto")) return true;
+    return (doc.prodotti as Product[]).every((p,index)=>confirmTreatment(index,Number(p.trattamenti_cad??0)));
+  }
   const confirmIncluded=()=>window.confirm(
     "Sono già presenti costi di trattamento. Includendo i trattamenti nelle ore, questi importi verranno esclusi dal calcolo ma resteranno memorizzati. Procedere?"
   );
   const update = (key: string, value: unknown, economic = false) => {
+    if(key==="prodotti")treatmentApprovals.current.clear();
     if(key==="lavoro_modalita" && (value==="complessivo" || value==="per_prodotto" || value==="per_pezzo")){
       try {
         let next=changeQuoteLaborMode(doc,value);
@@ -317,6 +343,8 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
     return true;
   }
   const updateProduct = (index: number, key: string, value: unknown) => {
+    if ((key==="codice" && value!==doc.prodotti[index].codice) || (key==="trattamenti_cad" && !Number(value)))
+      treatmentApprovals.current.delete(index);
     if(["gruppo_merceologico","a_forfait","prodotto_di_serie"].includes(key) && value!==doc.prodotti[index][key] && !releaseGroup(index))return;
     setDoc(prev => {
       const prodotti = [...(prev.prodotti as Product[])];
@@ -356,7 +384,9 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
         // supplemento (famiglia, materiale, finitura): cambiarlo — a mano o col
         // pulsante «Usa …» — deve ricalcolare, altrimenti il salvataggio
         // conserverebbe gli importi RAL del codice precedente.
-        (key==="codice" && validRal(doc.verniciatura_ral)))
+        (key==="codice" && (validRal(doc.verniciatura_ral) ||
+          (Number(doc.costi_comuni_versione)>=2 && treatmentMode(doc)==="globale" &&
+            isNaturalTemporaryCode(doc.prodotti[index].codice)!==isNaturalTemporaryCode(value)))))
       setDirtyCalculation(true);
   };
   // Rinomina un oggetto della modifica nel catalogo e in tutti i prodotti del preventivo
@@ -512,6 +542,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
       if((isNew || changed) && missingModification)throw new Error(missingModification);
       const descriptionError=quoteProductDescriptionError(doc.prodotti);
       if((isNew || changed) && descriptionError)throw new Error(descriptionError);
+      if(!confirmActiveTreatments())return;
       const computed = dirtyCalculation || isNew ? calculateQuote(doc) : structuredClone(doc);
       const text = formatQuoteForCopy(computed);
       await navigator.clipboard.writeText(text);
@@ -529,6 +560,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   const canExportPdf = preview !== null && !isSavedDraft &&
     !buildQuoteWizardSteps(doc).some(step =>
       // Reading/exporting an unchanged historical document must not rewrite it.
+      !(readOnly && oldAllocation && step.field==="trattamenti_totale_euro") &&
       (step.field!=="oggetto_modifica" || isNew || changed) && quoteWizardStepError(
         !isNew && !changed ? {...step,maxLength:undefined} : step,doc));
   // v13: UN SOLO PDF cliente. Entrambi i pulsanti usano il generatore interno
@@ -544,7 +576,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
       return null;
     }
     if (!canExportPdf) {
-      setError("Completa i campi obbligatori prima di esportare il PDF cliente.");
+      setError(sharedTreatmentPlan(doc).error ?? "Completa i campi obbligatori prima di esportare il PDF cliente.");
       return null;
     }
     // v23: export ed email richiedono che ogni codice RAL «cotto» sia corretto.
@@ -557,6 +589,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
     setPdfWarnings([]);
     try {
       const computed = dirtyCalculation || isNew ? calculateQuote(doc) : structuredClone(doc);
+      if(!confirmActiveTreatments())return null;
       const choice=await work.askPdf();
       if(!choice)return null;
       if(choice.include)computed.tempo_preparazione=choice.time;
@@ -707,6 +740,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
     savingRef.current = true;
     try {
       const computed = dirtyCalculation || isNew ? calculateQuote(doc) : alignSingleLabor(structuredClone(doc));
+      if(!confirmActiveTreatments())return;
       const assessment=quoteCostCompleteness(computed);
       if(assessment.issues.length&&computed.costi_incompleti_conferma!==assessment.signature){
         if(!window.confirm("Attribuzione dei costi incompleta:\n"+assessment.issues.join("\n")+"\n\nProcedere comunque? Il preventivo resterà segnalato come incompleto nei costi."))return;
@@ -878,8 +912,9 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
       {initialCopy && <p className="text-sm text-slate-700">Copia in modifica. Il primo salvataggio assegna un nuovo numero. Puoi caricare gli allegati necessari per questo preventivo.</p>}
       {work.panel}
       {wizardMode&&pdfLanguageSettings}
+      {oldAllocation && readOnly && <p role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">Questo preventivo conserva il riparto storico dei trattamenti. In modifica il calcolo escluderà i prodotti grezzi. Verifica gli importi prima di salvare.</p>}
       {ralUpgradeNotice&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">Supplementi RAL aggiornati anche per i prodotti di serie. Controlla il nuovo totale e salva il preventivo per registrare la correzione.</div>}
-      {quoteCostCompleteness(doc).issues.length>0&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"><strong>Attribuzione dei costi incompleta</strong><ul>{quoteCostCompleteness(doc).issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
+      {!(readOnly && oldAllocation) && quoteCostCompleteness(doc).issues.length>0&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"><strong>Attribuzione dei costi incompleta</strong><ul>{quoteCostCompleteness(doc).issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
       {wizardMode ? (
         <QuoteMobileWizard imageControl={imageControl} balanceControl={balanceControl}
           doc={doc} preview={preview} locked={locked} isNew={isNew}
@@ -893,7 +928,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
           onHideDocumentTotalInPdfChange={setHideDocumentTotalInPdf}
           customObjects={Array.isArray(doc.oggetti_modifica_personalizzati)?(doc.oggetti_modifica_personalizzati as string[]):[]}
           onRenameObject={handleRenameObject}
-          onUpdate={update} onUpdateProduct={updateProduct}
+          onUpdate={update} onUpdateProduct={updateProduct} confirmTreatment={confirmTreatment}
           onAddProduct={()=>update("prodotti",[...doc.prodotti,{...blankProduct(),nero_standard_goffrato:allStandardBlackTextured(doc.prodotti)}],true)}
           onCopyProductAndScaleLot={copyProduct}
           onMoveProductTo={moveProductTo}
@@ -913,7 +948,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
           ralSettings={<RalSettings value={doc.verniciatura_ral??null} disabled={locked} onChange={value=>update("verniciatura_ral",value,true)} result={preview?.ral_riepilogo} standardFinish={<StandardBlackFinishGroup rows={doc.prodotti} disabled={locked} onChange={value=>update("prodotti",withStandardBlackFinish(doc.prodotti,value))}/>}/> }
           attachments={<QuoteAttachments key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/> }
           onSave={()=>void save()} onSaveOverwrite={()=>void save("overwrite")} onSaveDraft={()=>void askDraft()}
-          onCopy={()=>void copyQuote()} onExportPdf={exportCustomerPdf} onEmailPdf={emailCustomerPdf} onEdit={()=>setReadOnly(false)}
+          onCopy={()=>void copyQuote()} onExportPdf={exportCustomerPdf} onEmailPdf={emailCustomerPdf} onEdit={beginEdit}
           onUpgrade={upgradeCosts} onDesktop={()=>chooseMobileView(false)}
         />
       ) : (
@@ -966,9 +1001,9 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
               <EyeOff size={15} aria-hidden="true"/><span className="action-caption">Nascondi totale PDF</span>
             </label>
           <div className="flex flex-wrap items-center gap-1 md:flex-nowrap" data-testid="quote-primary-actions">
-            {locked ? <button type="button" disabled={copyingProduct} title="Modifica" className="col-span-2 flex h-9 items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={() => setReadOnly(false)}>{copyingProduct?"Copia in corso…":<><Pencil size={16}/> Modifica</>}</button>
+            {locked ? <button type="button" disabled={copyingProduct} title="Modifica" className="col-span-2 flex h-9 items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={beginEdit}>{copyingProduct?"Copia in corso…":<><Pencil size={16}/> Modifica</>}</button>
             : <>
-              <button type="button" aria-label="Ricalcola" title="Ricalcola" className="flex h-9 items-center justify-center gap-2 rounded border px-2" onClick={() => { try { setDoc(calculateQuote(doc)); setDirtyCalculation(false); setError(""); } catch(e) { setError(e instanceof Error ? e.message : "Errore ricalcolo"); } }}><Calculator size={16}/> <span className="action-caption">Ricalcola</span></button>
+              <button type="button" aria-label="Ricalcola" title="Ricalcola" className="flex h-9 items-center justify-center gap-2 rounded border px-2" onClick={() => { try { if(!confirmActiveTreatments())return; setDoc(calculateQuote(doc)); setDirtyCalculation(false); setError(""); } catch(e) { setError(e instanceof Error ? e.message : "Errore ricalcolo"); } }}><Calculator size={16}/> <span className="action-caption">Ricalcola</span></button>
               <button type="button" disabled={draftSaving || overwrite.isPending || revise.isPending || !unsavedChanges} onClick={()=>void askDraft()}
                 title="Salva bozza" aria-label={draftSaving?"Salvataggio...":"Salva bozza"}
                 className="flex h-9 items-center gap-1 rounded border border-emerald-600 px-2 font-medium text-emerald-700 disabled:opacity-40">
@@ -1125,7 +1160,9 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
                     disabled={locked} onChange={value=>update("trattamenti_totale_euro",value,true)}
                     className={compactInputClass+" "+normalInputClass}/>
                   <span className="text-xs text-slate-500">
-                    Quota ripartita: € {euroDetailed(preview?.costi_comuni_riepilogo?.trattamenti_globali_cad)}<FormulaTooltip label="Trattamenti comuni per pezzo" formula={CALCULATION_FORMULAS.quote.globalTreatmentPerPiece}/> /pz.
+                    {oldAllocation && readOnly ? "Quota storica" : "Quota sui pezzi non grezzi da lavorare"} {preview ? euroDetailed(preview.costi_comuni_riepilogo?.trattamenti_globali_cad)+" €/pz" : "—"}
+                    {preview?.costi_comuni_riepilogo?.quantita_trattamenti!=null && <> su {preview.costi_comuni_riepilogo.quantita_trattamenti} pz</>}
+                    <FormulaTooltip label="Trattamenti comuni per pezzo" formula={CALCULATION_FORMULAS.quote.globalTreatmentPerPiece}/>
                   </span>
                 </label>
               ) : sharedTreatmentMode === "ore_lavoro" ? (
@@ -1251,8 +1288,8 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
             <span>Grezzo/naturale · senza verniciatura</span>
             {(legacyCostModel || sharedTreatmentMode==="per_prodotto") &&
               <span className="ml-2 font-medium text-emerald-800">Trattamenti facoltativi</span>}
-            {!legacyCostModel && sharedTreatmentMode==="globale" && Number(doc.trattamenti_totale_euro)>0 &&
-              <span className="ml-2 font-medium text-amber-800">La quota comune si applica anche a questo prodotto.</span>}
+            {!legacyCostModel && sharedTreatmentMode==="globale" && !(readOnly && oldAllocation) &&
+              <span className="ml-2 font-medium text-emerald-800">Escluso dai trattamenti globali</span>}
           </p>}
           {!doc.verniciatura_ral && !isNaturalTemporaryCode(p.codice) && <StandardBlackFinish value={p.nero_standard_goffrato} disabled={locked}
             onChange={value=>updateProduct(index,"nero_standard_goffrato",value)}/>}
@@ -1287,6 +1324,8 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
                 <span className="truncate font-medium text-slate-600" title={fieldLabel}>{shortLabel}</span>
                 <QuoteNumericInput kind={f.kind} optional={f.optional} disabled={locked}
                   fractionDigits={f.kind==="percent"?2:undefined}
+                  confirmValue={f.key==="trattamenti_cad" && isNaturalTemporaryCode(p.codice) ? amount=>confirmTreatment(index,amount) : undefined}
+                  onKeyDown={f.key==="trattamenti_cad"?e=>{if(e.key==="Enter")e.currentTarget.blur();}:undefined}
                   id={`quote-product-${index}-${f.key}`}
                   className={compactInputClass+" "+(highlighted?suggestedInputClass:normalInputClass)}
                   title={highlighted?suggestedHint:fieldLabel}

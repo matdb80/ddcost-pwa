@@ -39,7 +39,7 @@ describe("trattamenti facoltativi per il codice grezzo/naturale",()=>{
     const global={...d,trattamenti_modalita:"globale",trattamenti_totale_euro:0};
     expect(quoteCostCompleteness(global).issues).toEqual(["Prodotto 2: trattamenti"]);
     global.trattamenti_totale_euro=30;
-    expect(calculateQuote(global).prodotti.map((p:Record<string,number>)=>p.trattamenti_tot)).toEqual([15,15]);
+    expect(calculateQuote(global).prodotti.map((p:Record<string,number>)=>p.trattamenti_tot)).toEqual([0,30]);
     expect(quoteCostCompleteness({...d,trattamenti_modalita:"ore_lavoro"}).issues).toEqual([]);
   });
   it("distingue le indicazioni nel wizard",()=>{
@@ -47,4 +47,30 @@ describe("trattamenti facoltativi per il codice grezzo/naturale",()=>{
     expect(steps[0].hint).toContain("lasciare il costo a zero");
     expect(steps[1].hint).toContain("segnalato");
   });
+});
+
+it("ripartisce 120 € sui soli 30 pezzi trattabili anche con lotti diversi, mantenendo ore e progettazione",()=>{
+  const d={...quote({...row(raw,8),quantita:70},{...row(normal),quantita:10},{...row(normal),quantita:20}),
+    progettazione_ore:2,costo_progettazione_ora:50,lavoro_modalita:"complessivo",lavoro_ore_totali:10,
+    trattamenti_modalita:"globale",trattamenti_totale_euro:120};
+  const calc=calculateQuote(d);
+  expect(calc.costi_comuni_riepilogo).toMatchObject({quantita_totale:100,quantita_trattamenti:30,trattamenti_globali_cad:4,progettazione_cad:1});
+  expect(calc.prodotti.map((p:Record<string,number>)=>p.trattamenti_tot)).toEqual([0,40,80]);
+  expect(calc.prodotti.map((p:Record<string,number>)=>p.trattamenti_globali_cad)).toEqual([0,4,4]);
+  expect(calc.prodotti.map((p:Record<string,number>)=>p.lavoro_ore_totali)).toEqual([7,1,2]);
+  expect(calc.prodotti[0].trattamenti_cad).toBe(8);
+  expect(calc.prodotti[0].costo_primo_cad).toBeCloseTo(4);
+  d.prodotti[0].quantita=1000;
+  expect(calculateQuote(d).costi_comuni_riepilogo.trattamenti_globali_cad).toBe(4);
+});
+
+it("blocca il costo globale senza destinatari, ammette zero e non usa righe di serie o a forfait",()=>{
+  const d={...quote(row(),row()),trattamenti_modalita:"globale",trattamenti_totale_euro:30,
+    prodotti:[row(),{...row(normal),a_forfait:true,descrizione:"A forfait",valore_forfait:20},
+      {...row(normal),prodotto_di_serie:true,descrizione:"Di serie",prezzo_serie:3}]};
+  expect(()=>calculateQuote(d)).toThrow(/Azzera il costo globale/);
+  expect(quoteCostCompleteness(d).issues[0]).toContain("Azzera il costo globale");
+  d.trattamenti_totale_euro=0;
+  expect(calculateQuote(d).costi_comuni_riepilogo.trattamenti_globali_cad).toBe(0);
+  expect(quoteCostCompleteness(d).issues).toEqual([]);
 });

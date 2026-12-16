@@ -68,9 +68,9 @@ export const CALCULATION_FORMULAS = {
     engineeringPerPiece:
       "Progettazione €/pz = costo totale di progettazione dell'intero preventivo ÷ somma delle quantità di tutti i prodotti.",
     globalTreatmentPerPiece:
-      "Trattamenti comuni €/pz = costo totale dei trattamenti dell'offerta ÷ somma delle quantità di tutti i prodotti.",
+      "Trattamenti comuni €/pz = costo globale ÷ quantità dei soli prodotti da lavorare non grezzi. I prodotti grezzi, di serie e a forfait sono esclusi.",
     productDirectCost:
-      "Costo primo €/pz = (materiali + manodopera + trattamenti + attrezzaggi + progettazione assegnata al prodotto) ÷ quantità del prodotto. La progettazione condivisa e i trattamenti globali sono ripartiti sui pezzi totali secondo la modalità scelta.",
+      "Costo primo €/pz = (materiali + manodopera + trattamenti + attrezzaggi + progettazione assegnata al prodotto) ÷ quantità del prodotto. La progettazione si ripartisce su tutti i pezzi da lavorare. I trattamenti globali si ripartiscono solo sui pezzi non grezzi da lavorare.",
     productFullCost:
       "Full cost €/pz = costo primo €/pz × (1 + spese generali % ÷ 100).",
     productNetPrice:

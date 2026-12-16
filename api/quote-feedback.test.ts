@@ -613,3 +613,16 @@ describe("immagini dei prodotti del preventivo",()=>{
     expect(store.quotes.every(q=>!q.productImages)).toBe(true);
   });
 });
+
+it("accetta la bozza ma rifiuta il riparto globale precedente che addebita trattamenti ai grezzi",async()=>{
+  const base=doc();
+  const raw={...base.prodotti[0],codice:"TRN0000018I0",trattamenti_tot:15,trattamenti_globali_cad:1.5};
+  const painted={...base.prodotti[0],codice:"TRN0000019IN",trattamenti_tot:15,trattamenti_globali_cad:1.5};
+  const d={...base,costi_comuni_versione:3,trattamenti_modalita:"globale",trattamenti_totale_euro:30,prodotti:[raw,painted]};
+  const draft=await caller().saveDraft({dataJson:JSON.stringify(d)});
+  await expect(caller().finalizeDraft({...payload(d),draftId:draft.id})).rejects.toThrow(/Ricalcola/);
+  raw.trattamenti_tot=raw.trattamenti_globali_cad=0;
+  painted.trattamenti_tot=30;
+  painted.trattamenti_globali_cad=3;
+  await expect(caller().finalizeDraft({...payload(d),draftId:draft.id})).resolves.toMatchObject({id:draft.id});
+});

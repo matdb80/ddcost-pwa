@@ -1850,3 +1850,24 @@ it("starts a separate timed quote from a historical copy and excludes pauses fro
     expect(state.calls).toHaveLength(0);
   }finally{download.restore();now.mockRestore();}
 });
+
+it("conferma l'importo dei trattamenti sulla riga grezza una volta sola a fine digitazione e ripristina il valore annullando",async()=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[blankProduct(),{...blankProduct(),codice:"TRN0000018I0"}]});
+  await screen.findByText("Trattamenti facoltativi");
+  const field=document.getElementById("quote-product-1-trattamenti_cad") as HTMLInputElement;
+  const ask=vi.mocked(window.confirm);
+  ask.mockClear();
+  fireEvent.focus(field);
+  for(const value of ["1","1,","1,2","1,25"])fireEvent.change(field,{target:{value}});
+  expect(ask).not.toHaveBeenCalled();
+  fireEvent.blur(field);
+  expect(ask).toHaveBeenCalledWith("Hai un codice grezzo e un costo per trattamenti imputato nel prodotto nr. 2. Confermi?");
+  fireEvent.click(screen.getByRole("button",{name:"Ricalcola"}));
+  expect(ask).toHaveBeenCalledTimes(1);
+  ask.mockReturnValueOnce(false);
+  fireEvent.focus(field);fireEvent.change(field,{target:{value:"5"}});fireEvent.blur(field);
+  expect(field.value).toBe("1,25");
+  fireEvent.focus(field);fireEvent.change(field,{target:{value:"0"}});fireEvent.blur(field);
+  expect(field.value).toBe("0,00");
+  expect(ask).toHaveBeenCalledTimes(2);
+});

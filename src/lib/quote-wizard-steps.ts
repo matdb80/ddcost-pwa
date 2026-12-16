@@ -1,3 +1,4 @@
+import {sharedTreatmentPlan} from "./quote-treatments";
 import {isNaturalTemporaryCode} from "./ral-pricing";
 import {groupFor} from "./quote-balance";
 import {singleLaborRow} from "./quote-labor-editor";
@@ -109,7 +110,7 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
       {field:"trattamenti_modalita",kind:"select"}));
     if(doc.trattamenti_modalita==="globale"){
       steps.push(step("trattamenti_totale_euro","Costo totale dei trattamenti (€)","Trattamenti dell'offerta",
-        "Inserisci una sola cifra per tutti i prodotti. Sarà ripartita sul totale dei pezzi; i costi dei singoli prodotti non verranno conteggiati.",
+        "Inserisci il costo globale. Lo ripartiamo solo sui pezzi non grezzi da lavorare, escludendo anche i prodotti di serie e a forfait.",
         {field:"trattamenti_totale_euro",kind:"number",numeric:"euro"}));
     }else if(doc.trattamenti_modalita!=="ore_lavoro"){
       items.forEach((product,i)=>!isFixedPrice(product)&&steps.push(step(
@@ -158,6 +159,7 @@ export function quoteWizardStepError(step:QuoteWizardStep,doc:QuoteDocument):str
   }
   if(step.field==="genera_listino"&&obj)return rowListinoInputError(obj);
   if(step.field==="materiale_prodotto"&&obj){const error=quoteOttoneError(obj,Boolean(doc.verniciatura_ral));if(error)return error;}
+  if(step.field==="trattamenti_totale_euro")return sharedTreatmentPlan(doc).error;
   if(!step.required)return null;
   if(step.maxLength!==undefined && String(value??"").length>step.maxLength)
     return `Massimo ${step.maxLength} caratteri, spazi inclusi.`;

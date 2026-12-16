@@ -1,3 +1,4 @@
+import {sharedTreatmentPlan} from "./quote-treatments";
 import {applyBalance, balanceGroups, commercialUnit, groupFor} from "./quote-balance";
 import {alignSingleLabor} from "./quote-labor-editor";
 import {buildRowListino,rowListinoInputError} from "./quote-row-listino";
@@ -131,12 +132,13 @@ export function calculateQuote(document: QuoteDocument): QuoteDocument {
     ? (engineeringByHours ? engineeringHours * engineeringHourlyRate : val(d.progettazione_totale_euro))
     : 0;
   if (hasStandard && engineeringByHours) d.progettazione_totale_euro = sharedDesignCost;
-  const sharedTreatmentCost = hasStandard && shared && treatmentMode === "globale" ? val(d.trattamenti_totale_euro) : 0;
+  const treatments = sharedTreatmentPlan(d);
+  if (treatments.error) throw new Error(treatments.error);
+  const sharedTreatmentCost = treatments.total;
   if (hasStandard && shared && (!Number.isFinite(Number(d.progettazione_totale_euro)) || sharedDesignCost < 0 ||
-      (treatmentMode === "globale" && (!Number.isFinite(Number(d.trattamenti_totale_euro)) || sharedTreatmentCost < 0))))
+      (treatmentMode === "globale" && (!Number.isFinite(sharedTreatmentCost) || sharedTreatmentCost < 0))))
     throw new Error("I costi complessivi di progettazione e trattamento devono essere numeri non negativi");
   const engineeringPerPiece = hasStandard && shared ? sharedDesignCost / quantityTotal : 0;
-  const treatmentPerPiece = hasStandard && shared && treatmentMode === "globale" ? sharedTreatmentCost / quantityTotal : 0;
   let baseTotal = 0;
   let saleBefore = 0;
   let fullTotal = 0;
@@ -176,6 +178,7 @@ export function calculateQuote(document: QuoteDocument): QuoteDocument {
     p.materiale_tot = m * q;
     p.lavoro_ore_totali = laborHours[productIndex];
     p.lavoro_tot = p.lavoro_ore_totali * hcost;
+    const treatmentPerPiece = treatments.forProduct(p);
     p.trattamenti_tot = shared && treatmentMode === "ore_lavoro"
       ? 0
       : shared && treatmentMode === "globale" ? treatmentPerPiece * q : treatment * q;
@@ -255,7 +258,8 @@ export function calculateQuote(document: QuoteDocument): QuoteDocument {
       progettazione_cad: engineeringPerPiece,
       trattamenti_modalita: treatmentMode,
       trattamenti_globali_totale: sharedTreatmentCost,
-      trattamenti_globali_cad: treatmentPerPiece,
+      trattamenti_globali_cad: treatments.unit,
+      quantita_trattamenti: treatments.pieces,
       trattamenti_inclusi_nelle_ore_lavoro: treatmentMode === "ore_lavoro",
     };
   }

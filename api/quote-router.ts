@@ -1,4 +1,5 @@
 import { productImagesInput, saveProductImages } from "./quote-product-images";
+import {sharedTreatmentPlan,treatmentRefreshNeeded} from "../src/lib/quote-treatments";
 import {needsSeriesRalRefresh} from "../src/lib/quote-series-ral-refresh";
 import {lockGroupCatalog} from "./product-group-rename";
 import {withCostCompleteness} from "../src/lib/quote-cost-completeness";
@@ -84,6 +85,9 @@ async function validateQuoteClassifications(dataJson: string | undefined, db:any
     if(missingModification)throw new TRPCError({code:"BAD_REQUEST",message:`Prodotto ${i+1}: ${missingModification}`});
     usedGroups.add(group);
   }
+  const quote = document as Record<string,unknown>;
+  if(treatmentRefreshNeeded(quote)) throw new TRPCError({code:"BAD_REQUEST",
+    message:sharedTreatmentPlan(quote).error ?? "Ricalcola il preventivo per escludere i prodotti grezzi dai trattamenti globali."});
   const descriptionError=quoteProductDescriptionError(rows);
   if(descriptionError)throw new TRPCError({code:"BAD_REQUEST",message:descriptionError});
   const materialError=quoteMaterialError(rows);

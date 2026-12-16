@@ -1,3 +1,4 @@
+import { sharedTreatmentPlan } from "./quote-treatments";
 import { isNaturalTemporaryCode } from "./ral-pricing";
 import { isFixedPrice } from "./quote-series";
 import { calculateQuoteMaterial } from "./quote-material-weight";
@@ -10,6 +11,8 @@ export function quoteCostCompleteness(doc: Doc) {
     (p: Doc, index: number) => (isFixedPrice(p) ? [] : [{ p, index }])
   );
   const shared = Number(doc.costi_comuni_versione) >= 2;
+  const plan = sharedTreatmentPlan(doc);
+  if (plan.error) issues.push(plan.error);
   const snapshots = active.map(({ p, index }: { p: Doc; index: number }) => {
     const missing: string[] = [];
     let material = p.materiale_cad;
@@ -29,8 +32,8 @@ export function quoteCostCompleteness(doc: Doc) {
       missing.push("ore/costo di lavorazione");
     const included = shared && doc.trattamenti_modalita === "ore_lavoro";
     const treatment =
-      shared && doc.trattamenti_modalita === "globale"
-        ? doc.trattamenti_totale_euro
+      plan.active
+        ? (isNaturalTemporaryCode(p.codice) ? 0 : doc.trattamenti_totale_euro)
         : p.trattamenti_cad;
     // The same SKU rule drives the finish label, editor and persisted checks.
     // A natural finish permits zero, but never cancels an explicit charge.

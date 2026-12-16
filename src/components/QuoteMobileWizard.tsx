@@ -1,3 +1,4 @@
+import {treatmentRefreshNeeded} from "@/lib/quote-treatments";
 import QuoteTreatmentChoice from "./QuoteTreatmentChoice";
 import QuoteRowListinoFields from "./QuoteRowListinoFields";
 import {quoteRowListino} from "@/lib/quote-row-listino";
@@ -73,6 +74,7 @@ type Props={
   onRenameObject?:(oldName:string,newName:string)=>void;
   onUpdate:(key:string,value:unknown,economic?:boolean)=>void;
   onUpdateProduct:(index:number,key:string,value:unknown)=>void;
+  confirmTreatment?:(index:number,amount:number|null)=>boolean;
   onAddProduct:()=>void;
   onCopyProductAndScaleLot:(index:number)=>void|Promise<boolean>;
   onMoveProductTo?:(index:number,target:number)=>boolean|void;
@@ -298,7 +300,7 @@ export default function QuoteMobileWizard(props:Props){
                     </p>
                     <p className="text-xs text-slate-700">
                       {doc.trattamenti_modalita==="globale"
-                        ? "Ripartito sul numero complessivo di pezzi, senza sommare i singoli trattamenti."
+                        ? (locked && treatmentRefreshNeeded(doc) ? "Riparto storico salvato." : "Ripartito sui soli pezzi non grezzi da lavorare. I costi in riga sono esclusi.")
                         : doc.trattamenti_modalita==="ore_lavoro"
                           ? "Il tempo dei trattamenti è compreso nelle ore di lavorazione. Costo separato pari a zero."
                           : "Vengono conteggiati soltanto i trattamenti €/pezzo dei singoli articoli."}
@@ -459,6 +461,8 @@ export default function QuoteMobileWizard(props:Props){
         ):current.kind==="number" && current.numeric?(
           <QuoteNumericInput key={current.id} id="wizard-input"
             className={inputClass+(field==="quantita"&&(value===""||value===null||value===undefined)?" quote-quantity-attention":"")}
+            confirmValue={field==="trattamenti_cad" && productIndex!==undefined && isNaturalTemporaryCode(product?.codice)
+              ? amount=>props.confirmTreatment?.(productIndex,amount)??true : undefined}
             kind={current.numeric}
             fractionDigits={field==="prezzo_serie"?4:current.numeric==="percent"?2:undefined}
             optional={field==="prezzo_serie"||field==="valore_forfait"||field==="quantita"||field==="prezzo_manuale"||field==="target_totale"||field==="consegna_settimane"}
@@ -510,7 +514,7 @@ export default function QuoteMobileWizard(props:Props){
             Prodotto copiato: inserisci la nuova quantità per il lotto.
           </p>}
         {current.kind==="number" && field==="trattamenti_totale_euro" &&
-          <p className="mt-2 text-xs text-slate-500">Quota per pezzo: € {euro(preview?.costi_comuni_riepilogo?.trattamenti_globali_cad)}<FormulaTooltip label="Trattamenti comuni per pezzo" formula={CALCULATION_FORMULAS.quote.globalTreatmentPerPiece}/></p>}
+          <p className="mt-2 text-xs text-slate-500">{locked && treatmentRefreshNeeded(doc) ? "Quota storica" : "Quota sui pezzi non grezzi da lavorare"} {preview ? euro(preview.costi_comuni_riepilogo?.trattamenti_globali_cad)+" €/pz" : "—"}<FormulaTooltip label="Trattamenti comuni per pezzo" formula={CALCULATION_FORMULAS.quote.globalTreatmentPerPiece}/></p>}
         {localError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-700">{localError}</p>}
       </div>
     </section>
