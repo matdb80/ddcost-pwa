@@ -1,3 +1,5 @@
+import {commercialNotes} from "./quote-print-language";
+import {commercialUnit} from "./quote-balance";
 import {quoteRowListino} from "./quote-row-listino";
 export {listinoProductIndex} from "./quote-row-listino";
 import {refreshQuoteSeriesRal} from "./quote-series-ral-refresh";
@@ -53,7 +55,7 @@ export function formatQuoteForCopy(doc: Data): string {
       if(listino.discount)lines.push("Sconto cliente: "+listino.discount);
     }
     lines.push(
-      "Prezzo netto unitario: " + (doc.ral_riepilogo?net.toLocaleString("it-IT",{minimumFractionDigits:4,maximumFractionDigits:4})+" €":money(net)),
+      "Prezzo netto unitario: " + commercialUnit(doc,p,net,"it-IT")+" €",
       "Quantità: " + qty.toLocaleString("it-IT"),
       "Totale riga: " + money(lineTotal),
       ""
@@ -64,6 +66,7 @@ export function formatQuoteForCopy(doc: Data): string {
     : calculatedTotal;
   if(doc.ral_riepilogo)lines.push("RAL " + doc.ral_riepilogo.color + " · Cambio colore (una volta): " + money(asNumber(doc.ral_riepilogo.fixed)), "Prezzo verniciato indicativo, da confermare dall’ufficio.");
   lines.push("Totale documento: " + money(docTotal));
-  if (asText(doc.note_cliente)) lines.push("", "Note cliente:", asText(doc.note_cliente));
+  const notes = commercialNotes(doc);
+  if (notes) lines.push("", "Note cliente:", notes);
   return lines.join("\n");
 }

@@ -192,8 +192,7 @@ it("preserves a long historical description and PDF but blocks saving until it i
 it("limits the mobile description and blocks advancing an overlength saved value",async()=>{
   mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[{...blankProduct(),descrizione:"A".repeat(61)}]},true);
   await screen.findByTestId("quote-mobile-wizard");
-  // v20: +1 Avanti per il nuovo passo «Consegna stimata (settimane)» in Intestazione.
-  for(let i=0;i<4;i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
+  for(let i=0;i<6&&!screen.queryByRole("heading",{name:"Che prodotto vuoi preventivare?"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   const input=document.getElementById("wizard-input") as HTMLInputElement;
   expect(input.maxLength).toBe(60);
   expect(input.value).toHaveLength(61);
@@ -220,8 +219,7 @@ it("blocks completion until each product has a modification selection",async()=>
 it("blocks the mobile wizard at the modification step until a choice is made",async()=>{
   mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[{...blankProduct(),descrizione:"Bandella"}]},true);
   await screen.findByTestId("quote-mobile-wizard");
-  // Client, delivery weeks (v20), labor mode, common hours, description, then modification selection.
-  for(let i=0;i<5;i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
+  for(let i=0;i<6&&!screen.queryByRole("heading",{name:"Oggetto della modifica"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   expect(screen.getByRole("heading",{name:"Oggetto della modifica"})).toBeTruthy();
   fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   expect(screen.getByText("Seleziona almeno una voce in Oggetto della modifica.")).toBeTruthy();
@@ -241,7 +239,7 @@ it("shows the saved historical total prominently above the target without recalc
   await waitFor(()=>expect(total.textContent).toContain("1.234,56"));
   expect(total.className).toContain("text-red-600");
   expect(total.className).toContain("text-3xl");
-  const target=screen.getByLabelText("Totale desiderato € (quadratura, facoltativo)");
+  const target=screen.getByRole("button",{name:"Riequilibrio commerciale dei prezzi"});
   expect(total.compareDocumentPosition(target)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole("heading",{name:"Attribuzione dei costi comuni"})).toBeTruthy();
 });
@@ -384,8 +382,7 @@ it("keeps standard fields on mixed quotes while showing only the forfait amount 
 it("switches the mobile product header to forfait, validates its amount and reaches summary directly",async()=>{
   mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[{...blankProduct(),descrizione:"Lavorazione speciale"}]},true);
   await screen.findByTestId("quote-mobile-wizard");
-  // v20: +1 Avanti per il nuovo passo «Consegna stimata (settimane)» in Intestazione.
-  for(let i=0;i<4;i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
+  for(let i=0;i<6&&!screen.queryByRole("heading",{name:"Che prodotto vuoi preventivare?"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   fireEvent.click(screen.getByRole("checkbox",{name:"Preventiva a forfait"}));
   expect(screen.getByRole("heading",{name:"Che prodotto vuoi preventivare?"})).toBeTruthy();
   expect(screen.queryByRole("button",{name:"Genera codice temporaneo"})).toBeNull();
@@ -495,8 +492,7 @@ it("completes and reopens a series product with four required fields and optiona
 it("offers five series fields in the mobile wizard with a required base price and optional discount",async()=>{
  mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[{...blankProduct(),descrizione:"Serie",codice:"STD-1",quantita:10}]},true);
  await screen.findByTestId("quote-mobile-wizard");
- // v20: +1 Avanti per il nuovo passo «Consegna stimata (settimane)» in Intestazione.
- for(let i=0;i<4;i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
+ for(let i=0;i<6&&!screen.queryByRole("heading",{name:"Che prodotto vuoi preventivare?"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
  fireEvent.click(screen.getByRole("checkbox",{name:"Prodotto di serie"}));
  expect(screen.queryByRole("button",{name:"Genera codice temporaneo"})).toBeNull();
  for(let i=0;i<3;i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
@@ -1589,4 +1585,127 @@ it("edits decimal hours, places setup immediately after labor and never bills ro
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({lavoro_h:1.33,attrezzaggi_h:1.75});
   expect(calculateQuote(saved).prodotti[0].costo_primo_cad).toBeCloseTo((1.33+1.75)*24/2,8);
+});
+
+const totalLaborLabel="Ore totali di lavorazione dell'offerta";
+const includedLabel="Trattamenti già inclusi nelle ore di lavorazione";
+it.each(["complessivo","per_prodotto"])("edits one duration from either field and saves both in %s mode",async mode=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",lavoro_modalita:mode,lavoro_ore_totali:4,
+    prodotti:[{...blankProduct(),lavoro_h:2,quantita:10}]});
+  const total=await screen.findByLabelText(totalLaborLabel) as HTMLInputElement;
+  const row=screen.getByLabelText("Ore lavoro prodotto") as HTMLInputElement;
+  expect(screen.queryByLabelText("Imputazione ore di lavorazione")).toBeNull();
+  expect(row.value).toBe(mode==="complessivo"?"4h 00'":"2h 00'");
+  expect(total.value).toBe(row.value);
+  fireEvent.focus(row);fireEvent.change(row,{target:{value:"1,75"}});
+  expect(total.value).toBe("1h 45'");
+  fireEvent.blur(row);fireEvent.focus(total);fireEvent.change(total,{target:{value:"1,5"}});
+  expect(row.value).toBe("1h 30'");
+  fireEvent.blur(total);
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
+  const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
+  expect(saved).toMatchObject({lavoro_ore_totali:1.5,lavoro_ore_calcolate:1.5});
+  expect(saved.prodotti[0]).toMatchObject({lavoro_h:1.5,lavoro_ore_totali:1.5});
+  expect(calculateQuote(saved).prodotti[0].lavoro_tot).toBe(36);
+});
+it("defaults new quotes to included, remembers the separate option and confirms cost exclusion",async()=>{
+  mountNew();
+  const flag=await screen.findByLabelText(includedLabel) as HTMLInputElement;
+  expect(flag.checked).toBe(true);
+  expect(screen.queryByLabelText("Come attribuire i trattamenti?")).toBeNull();
+  fireEvent.click(flag);
+  const choices=screen.getByLabelText("Come attribuire i trattamenti?") as HTMLSelectElement;
+  expect(Array.from(choices.options).map(o=>o.value)).toEqual(["per_prodotto","globale"]);
+  fireEvent.change(choices,{target:{value:"globale"}});
+  fireEvent.change(screen.getByLabelText("Costo totale trattamenti dell'offerta (€)"),{target:{value:"50"}});
+  vi.mocked(window.confirm).mockReturnValueOnce(false);
+  fireEvent.click(flag);
+  expect(flag.checked).toBe(false);
+  expect(screen.getByLabelText("Totale preventivo").textContent).toContain("109,38");
+  fireEvent.click(flag);
+  expect(flag.checked).toBe(true);
+  expect(screen.getByLabelText("Totale preventivo").textContent).toContain("0,00");
+  fireEvent.click(flag);
+  expect((screen.getByLabelText("Come attribuire i trattamenti?") as HTMLSelectElement).value).toBe("globale");
+  expect(screen.getByLabelText("Totale preventivo").textContent).toContain("109,38");
+});
+it("reveals the split on the second manufactured row and returns to a shared field after removal",async()=>{
+  mountNew();
+  fireEvent.change(await screen.findByLabelText("Ore lavoro prodotto"),{target:{value:"3"}});
+  fireEvent.click(screen.getByRole("button",{name:"Aggiungi prodotto"}));
+  const mode=screen.getByLabelText("Imputazione ore di lavorazione");
+  expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("1h 30'");
+  fireEvent.change(mode,{target:{value:"per_prodotto"}});
+  expect((screen.getByLabelText("Come attribuire i trattamenti?") as HTMLSelectElement).value).toBe("per_prodotto");
+  fireEvent.change(screen.getAllByLabelText("Ore lavoro prodotto")[0],{target:{value:"2,25"}});
+  fireEvent.click(screen.getAllByTitle("Rimuovi prodotto")[1]);
+  expect(screen.queryByLabelText("Imputazione ore di lavorazione")).toBeNull();
+  expect((screen.getByLabelText(totalLaborLabel) as HTMLInputElement).value).toBe("2h 15'");
+});
+it("keeps existing charges if inclusion is declined when moving to common hours",async()=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",lavoro_modalita:"per_prodotto",
+    prodotti:[{...blankProduct(),lavoro_h:1,trattamenti_cad:3},{...blankProduct(),lavoro_h:2}]});
+  const mode=await screen.findByLabelText("Imputazione ore di lavorazione");
+  vi.mocked(window.confirm).mockReturnValueOnce(false);
+  fireEvent.change(mode,{target:{value:"complessivo"}});
+  expect((screen.getByLabelText(includedLabel) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByLabelText(totalLaborLabel) as HTMLInputElement).value).toBe("3h 00'");
+  expect((screen.getAllByLabelText("Trattamenti €/pz")[0] as HTMLInputElement).value).toBe("3,00");
+  fireEvent.change(mode,{target:{value:"per_prodotto"}});
+  fireEvent.change(mode,{target:{value:"complessivo"}});
+  expect((screen.getByLabelText(includedLabel) as HTMLInputElement).checked).toBe(true);
+  expect(screen.queryByLabelText("Trattamenti €/pz")).toBeNull();
+});
+it("uses the same treatment checkbox in the wizard and asks only for the enabled expense",async()=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",trattamenti_modalita:"ore_lavoro",
+    prodotti:[{...blankProduct(),descrizione:"Bandella",oggetto_modifica:["occhio"],materiale_prodotto:"ferro",gruppo_merceologico:"Bandelle"}]},true);
+  await screen.findByTestId("quote-mobile-wizard");
+  for(let i=0;i<25&&!screen.queryByLabelText(includedLabel);i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
+  const flag=screen.getByLabelText(includedLabel);
+  expect(screen.queryAllByRole("radio")).toHaveLength(0);
+  fireEvent.click(flag);
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("radio",{name:/Un costo complessivo/}));
+  fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
+  expect(screen.getByRole("heading",{name:"Costo totale dei trattamenti (€)"})).toBeTruthy();
+});
+it("continues at the hours field when converting one historic per-piece row on mobile",async()=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",lavoro_modalita:"per_pezzo",
+    prodotti:[{...blankProduct(),lavoro_h:0.25,quantita:10}]},true);
+  await screen.findByTestId("quote-mobile-wizard");
+  for(let i=0;i<2;i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
+  fireEvent.change(screen.getByRole("combobox"),{target:{value:"per_prodotto"}});
+  expect(screen.getByRole("heading",{name:"Ore di lavorazione di questo prodotto"})).toBeTruthy();
+  expect((document.getElementById("wizard-input") as HTMLInputElement).value).toBe("2h 30'");
+});
+
+it.each([false,true])("keeps price balancing optional, persists only an explicit selection and allows reset (mobile %s)",async mobile=>{
+  mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[2,3,10,30,45].map((quantita,i)=>({
+    ...blankProduct(),quantita,gruppo_merceologico:i<4?"Bandelle":"Cardini",descrizione:i<4?"Bandella "+(i+1):"Cardine",
+    materiale_cad:i<4?5+i:4.5,attrezzaggi_h:i<4?1:0,costo_lavoro:45,margine:0,ricarico_spese:0
+  }))},mobile);
+  const open=()=>fireEvent.click(screen.getByText("Riequilibrio commerciale dei prezzi"));
+  await screen.findByText("Facoltativo · Nessun riequilibrio applicato");
+  open();
+  expect((screen.getByText("Applica") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByText("+ Bandelle (4)"));
+  expect(screen.getByText(/518,00 € → 518,00 €/)).toBeTruthy();
+  expect((within(screen.getByRole("dialog")).getByRole("checkbox",{name:/Cardine/}) as HTMLInputElement).disabled).toBe(true);
+  fireEvent.click(within(screen.getByRole("dialog")).getByText("Annulla"));
+  expect(screen.getByText("Facoltativo · Nessun riequilibrio applicato")).toBeTruthy();
+  open();
+  fireEvent.click(screen.getByText("+ Bandelle (4)"));
+  fireEvent.click(screen.getByText("Applica"));
+  expect(screen.getByText("Attivo · Bandelle")).toBeTruthy();
+  if(!mobile){
+    fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+    await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
+    const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
+    expect(calculateQuote(saved).prodotti.map((p:Record<string,number>)=>p.prezzo_netto_unitario_finale)).toEqual([9,10,11,12,4.5]);
+  }
+  open();
+  fireEvent.click(screen.getByText("Ripristina prezzi originali"));
+  fireEvent.click(screen.getByText("Applica"));
+  expect(screen.getByText("Facoltativo · Nessun riequilibrio applicato")).toBeTruthy();
 });

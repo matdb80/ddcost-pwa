@@ -1,3 +1,4 @@
+import {BALANCE_NOTE} from "./quote-print-language";
 /**
  * R3 (TKT-20261117-84210001): preparazione manuale dell'email per il preventivo.
  * Il protocollo mailto: non può allegare file: si apre la finestra di stampa e si
@@ -11,6 +12,8 @@ export const QUOTE_EMAIL_BODY =
   "\nCordiali saluti";
 
 type QuoteEmailSource = {
+  riequilibrio_gruppi?: unknown[];
+  pdf_in_inglese?: boolean;
   numero_preventivo?: unknown;
   riferimento_preventivo?: unknown;
   cliente?: unknown;
@@ -27,9 +30,15 @@ export function quoteEmailSubject(doc: QuoteEmailSource, fallbackId?: number): s
   return parts.join(" ");
 }
 
+export function quoteEmailBody(doc: QuoteEmailSource) {
+  if (!doc.riequilibrio_gruppi?.length) return QUOTE_EMAIL_BODY;
+  if (doc.pdf_in_inglese) return "Dear Customer,\nPlease find our quotation attached.\n\n" + BALANCE_NOTE.en + "\n\nKind regards";
+  return QUOTE_EMAIL_BODY.replace("Cordiali saluti", BALANCE_NOTE.it + "\n\nCordiali saluti");
+}
+
 export function buildQuoteMailto(doc: QuoteEmailSource, fallbackId?: number): string {
   return "mailto:?subject=" + encodeURIComponent(quoteEmailSubject(doc, fallbackId)) +
-    "&body=" + encodeURIComponent(QUOTE_EMAIL_BODY);
+    "&body=" + encodeURIComponent(quoteEmailBody(doc));
 }
 
 /** Apre il programma di posta predefinito senza navigare via dalla PWA. */

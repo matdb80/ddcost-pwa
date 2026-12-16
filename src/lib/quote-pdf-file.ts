@@ -1,3 +1,4 @@
+import {commercialUnit} from "./quote-balance";
 /**
  * R3 (TKT-20261117-84210001): genera il VERO file PDF del preventivo
  * (bytes application/pdf) per la condivisione — Web Share API con file dove
@@ -17,7 +18,7 @@
 import {
   quotePrintLabels,
   printLocale,
-  translateClientNotes,
+  commercialNotes,
   deliveryWeeksPhrase,
   type PrintLanguage,
 } from "./quote-print-language";
@@ -467,7 +468,7 @@ export function buildQuotePdfFile(
           `${t.netPrice}${ral ? t.withRal : ""}: € ${money4(unitPrice)}`,
         ]) for (const wrapped of wrap(line, 10, COL.unit - 2 * CELL_PAD)) unitLines.push(wrapped);
       } else {
-        unitLines.push(`€ ${ral ? money4(unitPrice) : money(unitPrice)}`);
+        unitLines.push(...wrap("€ " + commercialUnit(quote, product, unitPrice, locale), 10, COL.unit - 2 * CELL_PAD));
       }
     }
     // La riga non si spezza mai (come tr{break-inside:avoid} della stampa):
@@ -574,7 +575,7 @@ export function buildQuotePdfFile(
   }
 
   // Note cliente (con traduzione della nota fissa prodotti custom).
-  const clientNotes = translateClientNotes(String(quote.note_cliente ?? "").trim(), language);
+  const clientNotes = commercialNotes(quote, language);
   if (clientNotes) {
     c.ensureSpace(40);
     c.y += 10;

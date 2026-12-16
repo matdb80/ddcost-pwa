@@ -1,3 +1,7 @@
+import QuoteBalance from "@/components/QuoteBalance";
+import {groupFor, balanceGroups, commercialUnit} from "@/lib/quote-balance";
+import QuoteTreatmentChoice from "@/components/QuoteTreatmentChoice";
+import {alignSingleLabor,singleLaborHours,singleLaborRow,treatmentMode,selectTreatment,hasTreatmentCost} from "@/lib/quote-labor-editor";
 import {parseIncompleteQuote} from "@/lib/quote-draft-state";
 import {refreshQuoteSeriesRal} from "@/lib/quote-series-ral-refresh";
 import ProductGroupRename,{type GroupRenameResult} from "@/components/ProductGroupRename";
@@ -24,7 +28,7 @@ import { ArrowLeft, Plus, Save, Trash2, Calculator, Pencil, Copy, FileText, Mail
 import QuoteProductOrder from "@/components/QuoteProductOrder";
 import { formatQuoteForCopy } from "@/lib/quote-copy";
 import { CUSTOM_PRODUCTS_NOTE } from "@/lib/quote-print-language";
-import { buildQuoteMailto, openMailClient, canShareFiles, shareQuotePdfFile, downloadQuotePdfFile, QUOTE_EMAIL_BODY } from "@/lib/quote-email";
+import { buildQuoteMailto, openMailClient, canShareFiles, shareQuotePdfFile, downloadQuotePdfFile, quoteEmailBody } from "@/lib/quote-email";
 import { buildQuotePdfFile } from "@/lib/quote-pdf-file";
 import { buildQuoteAttachmentPages } from "@/lib/quote-attachment-pages";
 import { buildQuoteWizardSteps, quoteWizardStepError } from "@/lib/quote-wizard-steps";
@@ -102,7 +106,7 @@ export default function PreventivoEditorPage() {
 }
 
 function newQuoteWithClientNote(): QuoteDocument {
-  return { ...blankQuote(), note_cliente: CUSTOM_PRODUCTS_NOTE.it };
+  return { ...blankQuote(), trattamenti_modalita:"ore_lavoro", note_cliente: CUSTOM_PRODUCTS_NOTE.it };
 }
 
 function QuoteCopyEditor({sourceId}:{sourceId:number}) {
@@ -251,13 +255,40 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     window.addEventListener("beforeunload",handler);
     return()=>window.removeEventListener("beforeunload",handler);
   },[unsavedChanges]);
+  const confirmIncluded=()=>window.confirm(
+    "Sono già presenti costi di trattamento. Includendo i trattamenti nelle ore, questi importi verranno esclusi dal calcolo ma resteranno memorizzati. Procedere?"
+  );
   const update = (key: string, value: unknown, economic = false) => {
     if(key==="lavoro_modalita" && (value==="complessivo" || value==="per_prodotto" || value==="per_pezzo")){
-      try { setDoc(changeQuoteLaborMode(doc,value)); setDirtyCalculation(true); setError(""); }
+      try {
+        let next=changeQuoteLaborMode(doc,value);
+        const previous=treatmentMode(doc);
+        if(value==="complessivo" && doc.lavoro_modalita!=="complessivo" && previous!=="ore_lavoro"){
+          if(!hasTreatmentCost(doc,previous) || confirmIncluded())next=selectTreatment(next,"ore_lavoro");
+        }else if(value==="per_prodotto" && doc.lavoro_modalita==="complessivo" &&
+          previous==="ore_lavoro" && !hasTreatmentCost(doc,"per_prodotto") && !hasTreatmentCost(doc,"globale")){
+          next=selectTreatment(next,"per_prodotto");
+        }
+        setDoc(next); setDirtyCalculation(true); setError("");
+      }
       catch(e){setError(e instanceof Error?e.message:"Impossibile cambiare imputazione delle ore");}
       return;
     }
-    setDoc(prev => ({ ...prev, [key]: value }));
+    if(key==="trattamenti_modalita" && (value==="ore_lavoro" || value==="globale" || value==="per_prodotto")){
+      const previous=treatmentMode(doc);
+      if(previous===value)return;
+      if(hasTreatmentCost(doc,previous) && !(value==="ore_lavoro"?confirmIncluded():window.confirm(
+        "I costi di trattamento attuali verranno esclusi dal calcolo e resteranno memorizzati. Cambiare modalità?"
+      )))return;
+      setDoc(prev=>selectTreatment(prev,value));
+    }else if(key==="lavoro_ore_totali" && typeof value==="number"){
+      setDoc(prev=>alignSingleLabor({...prev,lavoro_ore_totali:value},value));
+    }else{
+      setDoc(prev => {
+        const next={...prev,[key]:value};
+        return key==="prodotti"?alignSingleLabor(next):next;
+      });
+    }
     if (economic) setDirtyCalculation(true);
   };
   const groupRenamed=(result:GroupRenameResult)=>{
@@ -266,7 +297,23 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     if(result.editToken)setRenamedEditToken(result.editToken);
     setDraftMessage(`Gruppo rinominato in ${result.updatedQuotes} preventivi. Prezzi e costi invariati.`);
   };
+  // A change of family, line type or removal invalidates the agreed distribution.
+  // Never reassign its custom target to unrelated rows.
+  function releaseGroup(index:number) {
+    const group=groupFor(doc,doc.prodotti[index]);
+    if(!group)return true;
+    if(!window.confirm("Questa modifica disattiverà il riequilibrio del gruppo «"+group.name+"» e il suo eventuale totale personalizzato. Continuare?"))return false;
+    setDoc(prev=>{
+      const groups=balanceGroups(prev);
+      const reset=(prev.riequilibrio_destinatario??groups[0]?.id)===group.id;
+      return {...prev,riequilibrio_gruppi:groups.filter(g=>g.id!==group.id),
+        ...(reset?{target_totale:null,riequilibrio_destinatario:undefined}:{})};
+    });
+    setDirtyCalculation(true);
+    return true;
+  }
   const updateProduct = (index: number, key: string, value: unknown) => {
+    if(["gruppo_merceologico","a_forfait","prodotto_di_serie"].includes(key) && value!==doc.prodotti[index][key] && !releaseGroup(index))return;
     setDoc(prev => {
       const prodotti = [...(prev.prodotti as Product[])];
       const before=prodotti[index];
@@ -295,7 +342,9 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
           catalog=Array.from(new Set([...current,...newItems]));
         }
       }
-      return { ...prev, prodotti, oggetti_modifica_personalizzati: catalog };
+      const next={ ...prev, prodotti, oggetti_modifica_personalizzati: catalog };
+      if(key==="lavoro_h" && typeof value==="number" && !isFixedPrice(prodotti[index]))return alignSingleLabor(next,value);
+      return key==="a_forfait" || key==="prodotto_di_serie" ? alignSingleLabor(next) : next;
     });
     if (!["gruppo_merceologico","materiale_prodotto","codice","descrizione","nero_standard_goffrato"].includes(key) ||
         (key==="materiale_prodotto" && doc.prodotti[index]?.costo_materiale_noto===false) ||
@@ -355,6 +404,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
   }
   function removeProduct(index:number){
     if(copyingRef.current || savingRef.current || (readOnly&&!isNew))return;
+    if(!releaseGroup(index))return;
     update("prodotti",withRowIds(doc.prodotti).filter((_:Product,i:number)=>i!==index),true);
     remapReferences(i=>i>index?i-1:i===index?-1:i);
   }
@@ -372,7 +422,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
         sourceId:draftIdRef.current??(!isNew?numericId:undefined),
         client:String(doc.cliente??""),
         reference:String(doc.riferimento_preventivo??""),
-        dataJson:JSON.stringify({...doc,stato_preventivo:"bozza"}),
+        dataJson:JSON.stringify({...alignSingleLabor(doc),stato_preventivo:"bozza"}),
       });
       draftIdRef.current=result.id;
       setDraftMessage("Bozza salvata nell'archivio preventivi, anche se incompleta.");
@@ -406,7 +456,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       if(!isNew && id===numericId){
         // Updating an existing draft does not change route: reset the dirty
         // baseline here rather than accidentally disabling future guards.
-        const persisted={...doc,stato_preventivo:"bozza"};
+        const persisted={...alignSingleLabor(doc),stato_preventivo:"bozza"};
         setDoc(persisted);
         setBaseline(JSON.stringify(persisted));
         setDirtyCalculation(true);
@@ -581,7 +631,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     if (!file) return;
     if (canShareFiles(file)) {
       try {
-        await shareQuotePdfFile(file, QUOTE_EMAIL_BODY);
+        await shareQuotePdfFile(file, quoteEmailBody(doc));
         setCopyMessage("PDF condiviso come file: completa l'invio dall'app di posta scelta (es. Outlook).");
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError")
@@ -637,7 +687,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     if (copyingRef.current || savingRef.current || create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving) return;
     savingRef.current = true;
     try {
-      const computed = dirtyCalculation || isNew ? calculateQuote(doc) : structuredClone(doc);
+      const computed = dirtyCalculation || isNew ? calculateQuote(doc) : alignSingleLabor(structuredClone(doc));
       const assessment=quoteCostCompleteness(computed);
       if(assessment.issues.length&&computed.costi_incompleti_conferma!==assessment.signature){
         if(!window.confirm("Attribuzione dei costi incompleta:\n"+assessment.issues.join("\n")+"\n\nProcedere comunque? Il preventivo resterà segnalato come incompleto nei costi."))return;
@@ -711,9 +761,9 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
   if (!isNew && !data) return <Layout><p>Preventivo non trovato.</p><Link to="/preventivi">Torna all'elenco</Link></Layout>;
   const locked = (readOnly && !isNew) || copyingProduct;
   const legacyCostModel = !(Number(doc.costi_comuni_versione) >= 2);
-  const sharedTreatmentMode = doc.trattamenti_modalita === "globale"
-    ? "globale"
-    : doc.trattamenti_modalita === "ore_lavoro" ? "ore_lavoro" : "per_prodotto";
+  const sharedTreatmentMode=treatmentMode(doc);
+  const singleRow=singleLaborRow(doc);
+  const commonHours=singleRow?singleLaborHours(doc,singleRow):doc.lavoro_ore_totali??0;
   const legacyEngineeringModel = !(Number(doc.costi_comuni_versione) >= 3);
   const laborPerPiece = doc.lavoro_modalita === "per_pezzo";
   const laborOverall = doc.lavoro_modalita === "complessivo";
@@ -752,6 +802,8 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     <input type="checkbox" aria-label="Elabora diciture preventivo in inglese" className="h-4 w-4 accent-emerald-600" checked={doc.pdf_in_inglese===true} disabled={locked}
       onChange={e=>update("pdf_in_inglese",e.target.checked)}/> <span aria-hidden="true" className="text-base leading-none">🇬🇧</span> <span className="quote-language-label">Elabora diciture preventivo in inglese</span>
   </label>;
+  const balanceControl=<QuoteBalance doc={doc} disabled={locked||(!hasStandardProducts&&!balanceGroups(doc).length)}
+    invalid={!preview} onApply={next=>{setDoc(next);setDirtyCalculation(true);setError("");}}/>;
   return <Layout mobileWizard={wizardMode}>
     <div className={wizardMode?"w-full min-w-0":"w-full max-w-screen-2xl mx-auto space-y-5 pb-10"}>
       {blocker.state==="blocked" && (
@@ -790,7 +842,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       {ralUpgradeNotice&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">Supplementi RAL aggiornati anche per i prodotti di serie. Controlla il nuovo totale e salva il preventivo per registrare la correzione.</div>}
       {quoteCostCompleteness(doc).issues.length>0&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"><strong>Attribuzione dei costi incompleta</strong><ul>{quoteCostCompleteness(doc).issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
       {wizardMode ? (
-        <QuoteMobileWizard
+        <QuoteMobileWizard balanceControl={balanceControl}
           doc={doc} preview={preview} locked={locked} isNew={isNew}
           numericId={numericId} isSavedDraft={isSavedDraft}
           groups={groupsQuery.data??[]} loadingGroups={groupsQuery.isLoading}
@@ -914,12 +966,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               disabled={locked} value={doc.consegna_settimane ?? null}
               onChange={value=>update("consegna_settimane",value)}/>
           </label>
-          <label className="flex min-w-0 flex-col gap-1 text-sm">
-            <span className="font-medium">{doc.verniciatura_ral?"Totale desiderato prima RAL € (facoltativo)":"Totale desiderato € (quadratura, facoltativo)"}</span>
-            <QuoteNumericInput kind="euro" optional className="w-full min-w-0 border rounded p-2 disabled:bg-slate-100"
-              disabled={locked||!hasStandardProducts} value={doc.target_totale ?? null}
-              onChange={value=>update("target_totale",value,true)}/>
-          </label>
+          {balanceControl}
         </section>
       {draftMessage && <div role="status" className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{draftMessage}</div>}
       {copyMessage && <div role="status" className="text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 rounded p-3">{copyMessage}</div>}
@@ -995,7 +1042,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                       title={Number(doc.costo_progettazione_ora??50)===50?suggestedHint:undefined}/>
                   </label>
                   <div className="flex min-w-0 max-w-full items-end gap-2">
-                  <label className="flex w-[23rem] min-w-0 flex-col gap-1 text-xs">
+                  {!singleRow && <label className="flex w-[23rem] min-w-0 flex-col gap-1 text-xs">
                     <span className="font-medium">Imputazione ore di lavorazione</span>
                     <select value={doc.lavoro_modalita ?? "per_prodotto"} disabled={locked}
                       onChange={e=>update("lavoro_modalita",e.target.value,true)}
@@ -1004,17 +1051,19 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                       <option value="per_prodotto">Ore di lavoro imputate per ciascun prodotto</option>
                       {laborPerPiece && <option value="per_pezzo">Ore per singolo pezzo (modalità precedente)</option>}
                     </select>
-                  </label>
-                {laborOverall && <label className="flex shrink-0 flex-col gap-1 text-xs">
+                  </label>}
+                {(laborOverall || singleRow) && <label className="flex shrink-0 flex-col gap-1 text-xs">
                   <span className="font-medium">Ore totali<br/>lavorazione</span>
-                  <QuoteNumericInput kind="hours" aria-label="Ore totali di lavorazione dell'offerta" style={{width:"calc(9ch + 1.25rem)"}} size={9} value={doc.lavoro_ore_totali ?? 0} disabled={locked}
+                  <QuoteNumericInput kind="hours" aria-label="Ore totali di lavorazione dell'offerta" style={{width:"calc(9ch + 1.25rem)"}} size={9} value={commonHours} disabled={locked}
                     onChange={value=>update("lavoro_ore_totali",value,true)}
                     className={compactInputClass+" "+normalInputClass}/>
                 </label>}
                   </div>
                 </div>
                 <p className="text-xs text-slate-600">
-                  {laborOverall
+                  {singleRow
+                    ? "Un solo prodotto da lavorare. Puoi inserire le ore qui o sulla riga del prodotto. Il tempo viene conteggiato una sola volta."
+                    : laborOverall
                     ? "Il monte ore viene ripartito automaticamente sulle righe in proporzione ai pezzi. Le quantità modificano la ripartizione, non le ore totali inserite."
                     : laborPerPiece
                     ? "Questo preventivo usa la modalità precedente: ore per singolo pezzo. Scegli 'per ciascun prodotto' per convertirle in ore totali della riga conservando il costo attuale; poi puoi modificarle."
@@ -1028,20 +1077,12 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               </div>
             )}
             <div className="w-full max-w-[23rem] space-y-2">
-              <label className="flex flex-col gap-1 text-xs" htmlFor="trattamenti-modalita">
-                <span className="flex min-h-8 items-end font-medium">Come attribuire i trattamenti?</span>
-                <select id="trattamenti-modalita" value={sharedTreatmentMode}
-                  disabled={locked} onChange={e=>update("trattamenti_modalita",e.target.value,true)}
-                  className={compactInputClass+" "+normalInputClass}>
-                  <option value="per_prodotto">Separati per prodotto (€/pz)</option>
-                  <option value="globale">Un costo complessivo per l'offerta (€)</option>
-                  <option value="ore_lavoro">Considera i trattamenti nelle ore di lavoro totali</option>
-                </select>
-              </label>
+              <QuoteTreatmentChoice doc={doc} disabled={locked} inputClass={compactInputClass+" "+normalInputClass}
+                onChange={value=>update("trattamenti_modalita",value,true)}/>
               {sharedTreatmentMode === "globale" ? (
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-medium">Costo totale trattamenti dell'offerta (€)</span>
-                  <QuoteNumericInput kind="euro" value={doc.trattamenti_totale_euro ?? 0}
+                  <QuoteNumericInput kind="euro" aria-label="Costo totale trattamenti dell'offerta (€)" value={doc.trattamenti_totale_euro ?? 0}
                     disabled={locked} onChange={value=>update("trattamenti_totale_euro",value,true)}
                     className={compactInputClass+" "+normalInputClass}/>
                   <span className="text-xs text-slate-500">
@@ -1050,9 +1091,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                 </label>
               ) : sharedTreatmentMode === "ore_lavoro" ? (
                 <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
-                  Costo trattamenti inglobati nel tempo di produzione. Includi il tempo dei trattamenti
-                  nelle ore di lavorazione di ciascun prodotto secondo la modalità scelta; non verrà aggiunto un costo
-                  trattamento separato.
+                  Includi il tempo dei trattamenti nelle ore di lavorazione. Il costo separato è pari a zero.
                 </p>
               ) : (
                 <p className="text-xs text-slate-600">
@@ -1100,11 +1139,6 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
             </div>
           </div>
           {isSeries(p) ? <QuoteSeriesFields product={p} calculated={preview?.prodotti?.[index]} ral={doc.verniciatura_ral??null} disabled={locked} onChange={(key,value)=>updateProduct(index,key,value)}/> : isForfait(p) ? <QuoteForfaitFields product={p} disabled={locked} onChange={(key,value)=>updateProduct(index,key,value)}/> : <>
-          {!legacyCostModel && sharedTreatmentMode === "ore_lavoro" &&
-            <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
-              Costo trattamenti inglobati nel tempo di produzione. Includi il tempo dei trattamenti nelle ore
-              di lavorazione {laborOverall ? "complessive dell'offerta" : laborPerPiece ? "per singolo pezzo" : "totali della riga"}; il costo trattamento separato è pari a zero.
-            </p>}
           <div className="quote-product-info grid gap-2">
             <div className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] gap-2">
             {quantityField(p,index,true)}
@@ -1192,7 +1226,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                 inputClassName={compactInputClass+" "+(highlighted?suggestedInputClass:normalInputClass)}
                 inputTitle={highlighted?suggestedHint:fieldLabel}
                 onChange={value=>updateProduct(index,"costo_lavoro",value)}/>;
-              if(f.key==="lavoro_h" && laborOverall)return <div key={f.key} className="flex min-w-0 flex-col gap-1 text-xs">
+              if(f.key==="lavoro_h" && laborOverall && !singleRow)return <div key={f.key} className="flex min-w-0 flex-col gap-1 text-xs">
                 <span className="font-medium text-slate-600">Ore lavoro attribuite</span>
                 <output aria-label={`Ore lavoro attribuite al prodotto ${index+1}`} className={compactInputClass+" border-slate-200 bg-slate-100"}>
                   {preview ? formatQuoteHours(preview.prodotti[index].lavoro_ore_totali) || "—" : "—"}
@@ -1207,7 +1241,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                   id={`quote-product-${index}-${f.key}`}
                   className={compactInputClass+" "+(highlighted?suggestedInputClass:normalInputClass)}
                   title={highlighted?suggestedHint:fieldLabel}
-                  value={p[f.key]??(f.optional?null:0)}
+                  value={f.key==="lavoro_h" && singleRow?commonHours:p[f.key]??(f.optional?null:0)}
                   onChange={value=>updateProduct(index,f.key,value)}/>
               </label></div>;
             })}
@@ -1232,9 +1266,11 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               </>
             )}
             <label className="flex min-w-0 items-center gap-2 text-xs col-span-2 sm:col-span-2">
-              <input type="checkbox" disabled={locked} checked={p.quadrabile!==false}
-                onChange={e=>updateProduct(index,"quadrabile",e.target.checked)}/>
-              Prezzo modificabile dalla quadratura
+              {groupFor(doc,p) ? <b className="text-emerald-800">Riequilibrio attivo · {groupFor(doc,p)?.name}</b> : <>
+                <input type="checkbox" disabled={locked} checked={p.quadrabile===false}
+                  onChange={e=>updateProduct(index,"quadrabile",!e.target.checked)}/>
+                Escludi dal riequilibrio dei prezzi
+              </>}
             </label>
           </div>
           <div className="overflow-x-auto rounded bg-slate-50" aria-label={`Costi e prezzo prodotto ${index+1}`}>
@@ -1243,10 +1279,10 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
             {!legacyCostModel && <span>Progettazione comune €/pz: <b>{euroDetailed(preview?.prodotti?.[index]?.progettazione_comune_cad)}<FormulaTooltip label="Progettazione comune per pezzo" formula={CALCULATION_FORMULAS.quote.engineeringPerPiece}/></b></span>}
             {!legacyCostModel && sharedTreatmentMode === "globale" && <span>Trattamenti comuni €/pz: <b>{euroDetailed(preview?.prodotti?.[index]?.trattamenti_globali_cad)}<FormulaTooltip label="Trattamenti comuni per pezzo" formula={CALCULATION_FORMULAS.quote.globalTreatmentPerPiece}/></b></span>}
             <span>Full cost €/pz: <b>{euro(preview?.prodotti?.[index]?.full_cost)}<FormulaTooltip label="Full cost del prodotto" formula={CALCULATION_FORMULAS.quote.productFullCost}/></b></span>
-            <span>Prezzo finale €/pz: <b>{euro(preview?.prodotti?.[index]?.prezzo_netto_unitario_finale)}<FormulaTooltip label="Prezzo finale unitario" formula={CALCULATION_FORMULAS.quote.productFinalPrice}/></b></span>
+            <span>Prezzo finale €/pz: <b>{preview && groupFor(doc,p)?commercialUnit(preview,p,preview.prodotti[index].prezzo_netto_unitario_finale,"it-IT"):euro(preview?.prodotti?.[index]?.prezzo_netto_unitario_finale)}<FormulaTooltip label="Prezzo finale unitario" formula={CALCULATION_FORMULAS.quote.productFinalPrice}/></b></span>
             <label className="flex min-w-0 flex-col gap-1" title="Imposta un prezzo unitario manuale: sostituisce il prezzo calcolato della riga">
               <span className="font-medium text-slate-600">{doc.verniciatura_ral?"Prezzo manuale prima RAL €/pz":"Prezzo manuale €/pz"}</span>
-              <QuoteNumericInput kind="euro" optional disabled={locked}
+              <QuoteNumericInput kind="euro" optional disabled={locked||!!groupFor(doc,p)}
                 value={p.prezzo_manuale??null}
                 className={compactInputClass+" "+normalInputClass+" max-w-36"}
                 onChange={value=>updateProduct(index,"prezzo_manuale",value)}/>

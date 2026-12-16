@@ -66,7 +66,8 @@ describe("Una Tantum mobile wizard step sequencing",()=>{
     const full=buildQuoteWizardSteps(blankQuote(),true);
     expect(full.length).toBeGreaterThan(basic.length);
     for(const s of basic)expect(full.some(x=>x.id===s.id)).toBe(true);
-    for(const id of ["target_totale","note_cliente",
+    expect(full.some(x=>x.field==="target_totale")).toBe(false);
+    for(const id of ["note_cliente",
       "note_generali","note_fornitori","p:0:margine","p:0:prezzo_manuale",
       "p:0:quadrabile","p:0:attrezzaggi_h","p:0:costo_lavoro"])
       expect(full.some(s=>s.id===id)).toBe(true);

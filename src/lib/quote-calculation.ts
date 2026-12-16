@@ -1,3 +1,5 @@
+import {applyBalance, balanceGroups, commercialUnit, groupFor} from "./quote-balance";
+import {alignSingleLabor} from "./quote-labor-editor";
 import {buildRowListino,rowListinoInputError} from "./quote-row-listino";
 import {quoteOttoneError} from "./quote-ottone";
 import {isSeries,isFixedPrice,seriesProductError,seriesNetPriceWithSurcharge} from "./quote-series";
@@ -80,7 +82,7 @@ export function quoteLaborHours(document: QuoteDocument): number[] {
   if(mode==="complessivo"){
     const total=hours(document.lavoro_ore_totali);
     const pieces=quantities.reduce((sum,q)=>sum+q,0);
-    return quantities.map(q=>total*q/pieces);
+    return quantities.map(q=>q===pieces ? total : total*q/pieces);
   }
   // per_pezzo is retained only for documents saved by the previous release.
   return products.map((p,i)=>isFixedPrice(p)?0:mode==="per_pezzo"?hours(p.lavoro_h)*quantities[i]:mode==="per_prodotto"?hours(p.lavoro_h):val(p.lavoro_h));
@@ -93,7 +95,7 @@ export function changeQuoteLaborMode(document: QuoteDocument, mode: "complessivo
   next.lavoro_modalita=mode;
   if(mode==="complessivo")next.lavoro_ore_totali=assigned.reduce((sum,h)=>sum+h,0);
   else next.prodotti=next.prodotti.map((p:Product,i:number)=>isFixedPrice(p)?p:({...p,lavoro_h:mode==="per_prodotto"?assigned[i]:assigned[i]/Number(p.quantita)}));
-  return next;
+  return alignSingleLabor(next);
 }
 export function calculateQuote(document: QuoteDocument): QuoteDocument {
   const d = normalizeDocumentTemporaryCodes(structuredClone(document),"prodotti");
@@ -203,22 +205,27 @@ export function calculateQuote(document: QuoteDocument): QuoteDocument {
     ? null : val(d.target_totale);
   d.target_totale = target;
   const diff = target === null || !hasStandard ? 0 : target - saleBefore;
-  const variable = standardProducts.filter(p => p.quadrabile !== false);
-  const variableTotal = variable.reduce((sum, p) => sum + p.totale_vendita_pre_quadratura, 0);
-  const variableQuantity = variable.reduce((sum, p) => sum + val(p.quantita), 0);
-  if (Math.abs(diff) > 1e-8 && variableQuantity === 0) {
-    throw new Error("Quadratura impossibile: tutte le righe hanno prezzo bloccato");
-  }
-  for (const p of variable) {
-    // Proportional to variable line values; quantity fallback for zero-valued lines.
-    const weight = Math.abs(variableTotal) > 1e-12
-      ? p.totale_vendita_pre_quadratura / variableTotal
-      : val(p.quantita) / variableQuantity;
-    const adjustment = diff * weight;
-    p.rettifica_unitaria = adjustment / val(p.quantita);
-    p.prezzo_netto_unitario_finale = p.prezzo_vendita_pre_quadratura + p.rettifica_unitaria;
-    p.totale_finale = p.prezzo_netto_unitario_finale * val(p.quantita);
-    if (hasFixedPrice && p.totale_finale < 0) throw new Error("Il totale desiderato non può ridurre gli importi a forfait o di serie, o rendere negativi i prodotti con costificazione");
+  const grouped = balanceGroups(d).length > 0;
+  if (grouped) {
+    applyBalance(d, diff);
+  } else {
+    const variable = standardProducts.filter(p => p.quadrabile !== false);
+    const variableTotal = variable.reduce((sum, p) => sum + p.totale_vendita_pre_quadratura, 0);
+    const variableQuantity = variable.reduce((sum, p) => sum + val(p.quantita), 0);
+    if (Math.abs(diff) > 1e-8 && variableQuantity === 0) {
+      throw new Error("Quadratura impossibile: tutte le righe hanno prezzo bloccato");
+    }
+    for (const p of variable) {
+      // Proportional to variable line values; quantity fallback for zero-valued lines.
+      const weight = Math.abs(variableTotal) > 1e-12
+        ? p.totale_vendita_pre_quadratura / variableTotal
+        : val(p.quantita) / variableQuantity;
+      const adjustment = diff * weight;
+      p.rettifica_unitaria = adjustment / val(p.quantita);
+      p.prezzo_netto_unitario_finale = p.prezzo_vendita_pre_quadratura + p.rettifica_unitaria;
+      p.totale_finale = p.prezzo_netto_unitario_finale * val(p.quantita);
+      if (hasFixedPrice && p.totale_finale < 0) throw new Error("Il totale desiderato non può ridurre gli importi a forfait o di serie, o rendere negativi i prodotti con costificazione");
+    }
   }
   let totalFinal = (d.prodotti as Product[]).reduce((sum,p) => sum + p.totale_finale, 0);
   const totalBeforeRal = totalFinal;
@@ -257,7 +264,7 @@ export function calculateQuote(document: QuoteDocument): QuoteDocument {
   d.quantita = quantityTotal + (d.prodotti as Product[]).filter(isSeries).reduce((sum,p)=>sum+Number(p.quantita),0);
   d.totale_pre_quadratura = baseTotal;
   d.totale_vendita_pre_quadratura = saleBefore;
-  d.quadratura_applicata = hasStandard && target !== null;
+  d.quadratura_applicata = grouped || (hasStandard && target !== null);
   d.rettifica_totale = totalBeforeRal - saleBefore;
   d.totale_finale = totalFinal;
   d.totale = totalFinal;
@@ -271,12 +278,12 @@ export function calculateQuote(document: QuoteDocument): QuoteDocument {
   d.descrizione = d.titolo_preventivo || "Preventivo unatantum";
   const lines = (d.prodotti as Product[]).map((p,i) =>
     isForfait(p) ? `${i+1}. ${p.descrizione} - a forfait/da definire - € ${euro(p.totale_finale)}` :
-    (i + 1) + ". " + p.descrizione + " - " + p.quantita + " pz - € " + euro(p.prezzo_netto_unitario_finale) + "/pz - € " + euro(p.totale_finale)
+    (i + 1) + ". " + p.descrizione + " - " + p.quantita + " pz - € " + (groupFor(d,p)?commercialUnit(d,p,p.prezzo_netto_unitario_finale,"it-IT"):euro(p.prezzo_netto_unitario_finale)) + "/pz - € " + euro(p.totale_finale)
   );
   d.summary = "PREVENTIVO UNA TANTUM\nCliente: " + (d.cliente || "") +
     "\nRiferimento: " + (d.riferimento_preventivo || "") +
     "\n\n" + lines.join("\n") + (d.ral_riepilogo ? "\nCambio colore RAL: € " + euro(d.ral_riepilogo.fixed) : "") + "\n\nTotale: € " + euro(totalFinal);
-  return d;
+  return alignSingleLabor(d);
 }
 
 /**

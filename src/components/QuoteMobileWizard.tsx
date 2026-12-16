@@ -1,3 +1,4 @@
+import QuoteTreatmentChoice from "./QuoteTreatmentChoice";
 import QuoteRowListinoFields from "./QuoteRowListinoFields";
 import {quoteRowListino} from "@/lib/quote-row-listino";
 import ProductGroupRename,{type GroupRenameResult} from "./ProductGroupRename";
@@ -44,6 +45,7 @@ const actionClass="inline-flex min-h-12 items-center justify-center gap-2 rounde
 type Group={id:number;name:string};
 type Props={
   doc:QuoteDocument;
+  balanceControl?:ReactNode;
   attachments?:ReactNode;
   ralSettings?:ReactNode;
   onTemporaryCode?:(index:number,code:GeneratedProductCode,ral:RalOptions|null)=>void;
@@ -115,7 +117,11 @@ export default function QuoteMobileWizard(props:Props){
   },[addingGroup,newGroup,onUnsavedLocalChange]);
   useEffect(()=>()=>onUnsavedLocalChange(false),[onUnsavedLocalChange]);
   const steps=useMemo(()=>buildQuoteWizardSteps(doc,advanced),[doc,advanced]);
-  const activeIndex=Math.max(0,steps.findIndex(s=>s.id===stepId));
+  // Conversion of a single historical per-piece row removes the mode step.
+  const selectedIndex=steps.findIndex(s=>s.id===stepId);
+  const activeIndex=selectedIndex<0 && stepId==="lavoro_modalita"
+    ? Math.max(0,steps.findIndex(s=>s.field==="lavoro_ore_totali" || s.field==="lavoro_h"))
+    : Math.max(0,selectedIndex);
   const current=steps[activeIndex];
   const goto=(id:string)=>{
     setStepId(id);
@@ -214,6 +220,7 @@ export default function QuoteMobileWizard(props:Props){
     {doc.prodotti.some((p:Product)=>!isForfait(p)) && props.ralSettings}
     <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
       <QuoteTotal value={preview?.totale_finale ?? preview?.totale}/>
+      {props.balanceControl}
     </div>
     <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2.5 border border-slate-200">
       <label htmlFor="quote-wizard-advanced" className="flex items-center gap-2 text-sm font-medium text-slate-700">
@@ -267,6 +274,8 @@ export default function QuoteMobileWizard(props:Props){
               <div><dt className="text-slate-500">Totale preventivo</dt><dd className="font-semibold">{hasPreview?"€ "+price:"Da calcolare"}{hasPreview&&<FormulaTooltip label="Totale preventivo" formula={CALCULATION_FORMULAS.quote.quoteTotal}/>}</dd></div>
               <div><dt className="text-slate-500">Margine netto</dt><dd className="font-semibold">{hasPreview && preview?.margine_netto_complessivo_perc!=null?cashMargin.toFixed(1).replace(".",",")+"%":"—"}{hasPreview&&<FormulaTooltip label="Margine netto complessivo" formula={CALCULATION_FORMULAS.quote.netMarginPercent}/>}</dd></div>
             </dl>
+            {!locked && steps.some(s=>s.id==="lavoro_modalita") && <button type="button" className="min-h-11 text-sm font-semibold text-emerald-800"
+              onClick={()=>goto("lavoro_modalita")}>Modifica imputazione ore di lavorazione</button>}
             {(preview?.ha_righe_forfait || preview?.ha_righe_serie) && <p className="text-xs text-slate-600">Margine complessivo non disponibile: le righe a forfait o di serie non hanno un costo di produzione definito.</p>}
             {costVersion>=2 && doc.prodotti.some((p:Product)=>!isFixedPrice(p)) && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
@@ -284,7 +293,7 @@ export default function QuoteMobileWizard(props:Props){
                       {doc.trattamenti_modalita==="globale"
                         ? "Ripartito sul numero complessivo di pezzi, senza sommare i singoli trattamenti."
                         : doc.trattamenti_modalita==="ore_lavoro"
-                          ? "Il costo separato dei trattamenti è zero: includi il tempo nelle ore di lavorazione di ogni prodotto."
+                          ? "Il tempo dei trattamenti è compreso nelle ore di lavorazione. Costo separato pari a zero."
                           : "Vengono conteggiati soltanto i trattamenti €/pezzo dei singoli articoli."}
                     </p>
                   </div>
@@ -309,7 +318,7 @@ export default function QuoteMobileWizard(props:Props){
                     <span className="block break-words">{i+1}. {p.descrizione||"Prodotto da completare"}</span>
                     <span className="mt-1 block text-xs text-slate-600">{isForfait(p)?"a forfait/da definire":`${p.quantita} pz · ${hasPreview?"€ "+euro(preview?.prodotti?.[i]?.prezzo_netto_unitario_finale)+" /pz":"Da calcolare"}`}</span>
                     {!isFixedPrice(p) && doc.trattamenti_modalita==="ore_lavoro" &&
-                      <span className="mt-1 block text-xs font-medium text-amber-800">Costo trattamenti inglobati nel tempo di produzione</span>}
+                      <span className="mt-1 block text-xs font-medium text-amber-800">Trattamenti inclusi nelle ore di lavorazione</span>}
                   </span>
                   <span className="shrink-0 font-semibold">{hasPreview?"€ "+euro(preview?.prodotti?.[i]?.totale_finale):"—"}</span>
                 </button>
@@ -417,20 +426,12 @@ export default function QuoteMobileWizard(props:Props){
           </select>
         ):field==="trattamenti_modalita"?(
           <div className="space-y-3">
-            {[["per_prodotto","Costo separato per ciascun prodotto (€/pz)"],
-              ["globale","Costo totale dell'offerta, distribuito su tutti i pezzi"],
-              ["ore_lavoro","Considera il trattamento nelle ore di lavoro totali"]].map(([choice,caption])=>
-              <label key={choice} className={`flex min-h-14 items-center gap-3 rounded-xl border p-3 text-sm ${value===choice?"border-emerald-600 bg-emerald-50":"border-slate-200"}`}>
-                <input type="radio" name="quote-treatment-mode" value={choice}
-                  checked={(value??"per_prodotto")===choice} disabled={locked}
-                  onChange={()=>updateValue(choice)} className="h-5 w-5 accent-emerald-600"/>
-                <span>{caption}</span>
-              </label>)}
+            <QuoteTreatmentChoice doc={doc} disabled={locked} mobile inputClass={inputClass} onChange={updateValue}/>
             <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
               {value==="globale"
                 ?"Inserirai una sola cifra nel prossimo passo. Nessun campo trattamenti verrà chiesto sui singoli prodotti."
                 :value==="ore_lavoro"
-                  ?"Il costo separato dei trattamenti sarà zero. Includi il loro tempo nelle ore di lavorazione secondo la modalità scelta (monte ore dell'offerta o ore di ciascuna riga prodotto); non verranno chiesti costi trattamento separati."
+                  ?"Includi il tempo dei trattamenti nelle ore di lavorazione. Il costo separato è pari a zero."
                   :"Il Wizard ti chiederà un costo trattamento €/pezzo per ogni prodotto, identificando sempre l'articolo. Non ti chiederà un totale globale."}
               Cambiare modalità conserva i vecchi valori, ma il preventivo conteggia esclusivamente la modalità selezionata.
             </p>

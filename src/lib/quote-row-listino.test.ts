@@ -31,7 +31,7 @@ it('R5-P10: explicit opt-out overrides historic fallback',()=>{
 });
 it('R5-P11: mobile exposes the per-row choice',()=>expect(buildQuoteWizardSteps(quote(),true).filter(s=>s.index===0).map(s=>s.field)).toContain('genera_listino'));
 it('R5-P12: removed document steps stay removed and advanced notes remain',()=>{
- const ids=buildQuoteWizardSteps(quote(),true).map(s=>s.id);expect(ids).not.toContain('listino_prodotto');expect(ids).not.toContain('listino_sconto');expect(ids).toContain('target_totale');expect(ids).toContain('note_cliente');
+ const ids=buildQuoteWizardSteps(quote(),true).map(s=>s.id);expect(ids).not.toContain('listino_prodotto');expect(ids).not.toContain('listino_sconto');expect(ids).not.toContain('target_totale');expect(ids).toContain('note_cliente');
 });
 it('R5-P13: brass validator blocks painted or textured',()=>{
  expect(quoteOttoneError({...row(),materiale_prodotto:'ottone'},true)).toContain('ottone');expect(quoteOttoneError({...row(),materiale_prodotto:'ottone',nero_standard_goffrato:true},false)).toContain('ottone');expect(quoteOttoneError({...row(),materiale_prodotto:'ottone'},false)).toBeNull();

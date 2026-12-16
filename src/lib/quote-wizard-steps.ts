@@ -1,3 +1,5 @@
+import {groupFor} from "./quote-balance";
+import {singleLaborRow} from "./quote-labor-editor";
 import {quoteOttoneError} from "./quote-ottone";
 import {rowListinoInputError} from "./quote-row-listino";
 import {quoteInoxError} from "./quote-inox";
@@ -33,10 +35,12 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
     step("consegna_settimane","Consegna stimata (settimane)","Intestazione","Facoltativo: numero intero di settimane dalla conferma scritta dell'ordine. Lascia vuoto per omettere la dicitura dal PDF cliente.",{field:"consegna_settimane",kind:"number",numeric:"integer"}),
   ];
   if(hasStandard && version>=3){
-    steps.push(step("lavoro_modalita","Come attribuire le ore di lavorazione?","Attribuzione dei costi comuni",
+    const single=singleLaborRow(doc);
+    if(!single)steps.push(step("lavoro_modalita","Come attribuire le ore di lavorazione?","Attribuzione dei costi comuni",
       "Scegli un monte ore per tutta l'offerta oppure le ore necessarie per realizzare la quantità indicata in ciascuna riga prodotto.",
       {field:"lavoro_modalita",kind:"select"}));
     if(doc.lavoro_modalita==="complessivo")steps.push(step("lavoro_ore_totali","Ore totali di lavorazione dell'offerta","Attribuzione dei costi comuni",
+      single?"Il monte ore coincide con le ore dell’unico prodotto da lavorare.":
       "Inserisci il monte ore una sola volta. Sarà ripartito sulle righe in proporzione al numero di pezzi, conservando il totale inserito.",
       {field:"lavoro_ore_totali",kind:"number",numeric:"hours",required:true}));
   }
@@ -90,9 +94,9 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
     }
     if(advanced){
       add("ricarico_spese","Spese generali (%)","Ricarico dei costi diretti di questo prodotto.",{kind:"number",numeric:"percent",advanced:true});
-      add("prezzo_manuale","Prezzo manuale per pezzo","Facoltativo: prevale sul prezzo calcolato.",{kind:"number",numeric:"euro",advanced:true});
+      if(!groupFor(doc,product))add("prezzo_manuale","Prezzo manuale per pezzo","Facoltativo: prevale sul prezzo calcolato.",{kind:"number",numeric:"euro",advanced:true});
       add("genera_listino","Listino lordo del prodotto","Facoltativo: genera il lordo dal netto finale e dallo sconto cliente senza modificare il netto.",{kind:"checkbox",advanced:true});
-      add("quadrabile","Prezzo modificabile dalla quadratura?","Disattivando, il prezzo della riga non viene rettificato.",{kind:"checkbox",advanced:true});
+      if(!groupFor(doc,product))add("quadrabile","Prezzo modificabile dal riequilibrio?","Disattivando, il prezzo della riga non viene rettificato.",{kind:"checkbox",advanced:true});
     }
   });
   // Current cost models ask for the treatment allocation exactly once. Global
@@ -130,7 +134,6 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
     {field:"margine",index:i,kind:"number",numeric:"percent"},
   )));
   if(advanced){
-    if(hasStandard)steps.push(step("target_totale",doc.verniciatura_ral?"Totale desiderato prima RAL (€)":"Totale desiderato (€)","Opzioni avanzate","Facoltativo: la quadratura adatta i prezzi delle righe non bloccate, prima dell’eventuale verniciatura RAL.",{field:"target_totale",kind:"number",numeric:"euro",advanced:true}));
 
     for(const [key,title,hint] of [
       ["note_generali","Note generali","Informazioni interne sul preventivo."],

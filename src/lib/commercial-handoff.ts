@@ -1,3 +1,5 @@
+import {commercialNotes} from "./quote-print-language";
+import {groupFor,commercialUnit} from "./quote-balance";
 import {quoteRowListino} from "./quote-row-listino";
 import {needsSeriesRalRefresh} from "./quote-series-ral-refresh";
 import {seriesDiscount} from "./series-discount";
@@ -55,13 +57,13 @@ export function salesDocument(kind:'quote'|'offer',raw:string):SalesDocument{
         listPrice=copyNumber(terms.listino??p.listino);
       }
       return {code:documentProductCode(p,d),description:documentProductDescription(p),quantity:String(quantity).replace('.',','),
-        listPrice,discount,netPrice:copyNumber(net)};
+        listPrice,discount,netPrice:kind==='quote' && groupFor(d,p)?commercialUnit(d,p,Number(net),"it-IT").replaceAll(".",""):copyNumber(net)};
     });
   });
   if(d.ral_riepilogo?.fixed)rows.push({code:"",description:"Cambio colore RAL "+String(d.ral_riepilogo.color)+" (una volta per ordine)",quantity:"1",listPrice:"",discount:"",netPrice:copyNumber(d.ral_riepilogo.fixed)});
   const number=kind==='quote'?quoteDocumentNumber(d):(String(d.nome??'').trim()||undefined);
   return {...(number?{number}:{}),client:String(d.cliente??''),reference:String(d.riferimento_preventivo??d.riferimento??d.nome??''),
-    notes:String(d.note_cliente??'')+(d.ral_riepilogo?'\nPrezzo verniciato indicativo, da confermare dall’ufficio.':''),payment:String(d.pagamento??''),transport:String(d.trasporto??''),rows};
+    notes:(kind==='quote' && d.riequilibrio_gruppi?.length?commercialNotes(d):String(d.note_cliente??''))+(d.ral_riepilogo?'\nPrezzo verniciato indicativo, da confermare dall’ufficio.':''),payment:String(d.pagamento??''),transport:String(d.trasporto??''),rows};
 }
 export function salesText(d:SalesDocument):string{
   return [...(d.number?['Numero: '+d.number]:[]),'Cliente: '+d.client,'Riferimento: '+d.reference,...d.rows.map(r=>r.forfait?["Descrizione: "+r.description,"a forfait/da definire","Totale riga: "+r.netPrice+" €"].join("\n"):[

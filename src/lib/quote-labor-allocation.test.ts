@@ -134,3 +134,37 @@ describe("TKT-20261108-68150001: quote-wide or per-product labor",()=>{
     expect(unit.filter(s=>s.field==="lavoro_h").every(s=>s.title==="Ore di lavorazione di questo prodotto")).toBe(true);
   });
 });
+
+describe("one manufactured row has one billable duration",()=>{
+  it.each([["complessivo",1.75,9,1.75],["per_prodotto",9,1.75,1.75],["complessivo",0,8,0],["per_prodotto",8,0,0]] as const)(
+    "uses the active %s hours, including zero, without mutating the source (%s, %s)",(mode,total,row,expected)=>{
+      const source={...blankQuote(),lavoro_modalita:mode,lavoro_ore_totali:total,
+        prodotti:[{...blankProduct(),quantita:17,lavoro_h:row,costo_lavoro:24,attrezzaggi_h:0.5}]};
+      const untouched=structuredClone(source);
+      const result=calculateQuote(source);
+      expect(source).toEqual(untouched);
+      expect(result.lavoro_ore_totali).toBe(expected);
+      expect(result.lavoro_ore_calcolate).toBe(expected);
+      expect(result.prodotti[0]).toMatchObject({lavoro_h:expected,lavoro_ore_totali:expected,lavoro_tot:expected*24,attrezzaggi_tot:12});
+      expect(result.prodotti[0].costo_primo_cad).toBeCloseTo((expected*24+12)/17,10);
+      expect(quoteSteps(source)).toHaveLength(1);
+      expect(buildQuoteWizardSteps(source).some(s=>s.field==="lavoro_modalita")).toBe(false);
+    });
+  function quoteSteps(doc:ReturnType<typeof blankQuote>){
+    return buildQuoteWizardSteps(doc).filter(s=>s.field==="lavoro_h"||s.field==="lavoro_ore_totali");
+  }
+  it("excludes fixed rows and keeps the precise duration when the quantity changes",()=>{
+    const hours=100/3;
+    const source:ReturnType<typeof blankQuote>={...blankQuote(),lavoro_ore_totali:hours,prodotti:[
+      {...blankProduct(),a_forfait:true,descrizione:"Servizio",valore_forfait:20,lavoro_h:39},
+      {...blankProduct(),quantita:9},
+      {...blankProduct(),prodotto_di_serie:true,codice:"STD",descrizione:"Di serie",prezzo_serie:10,lavoro_h:41}]};
+    for(const quantita of [9,999999]){
+      source.prodotti[1].quantita=quantita;
+      const result=calculateQuote(source);
+      expect(result.prodotti.map((p:{lavoro_h:number})=>p.lavoro_h)).toEqual([39,hours,41]);
+      expect(result.lavoro_ore_calcolate).toBe(hours);
+      expect(quoteSteps(source)).toHaveLength(1);
+    }
+  });
+});

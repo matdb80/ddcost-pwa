@@ -606,3 +606,14 @@ describe("quote PDF file — v20: consegna stimata in testata", () => {
     }
   });
 });
+
+it("prints the whole-order clause only for balanced quotes and preserves a fractional unit price",()=>{
+  const doc=fixture({prodotti:[{_rowId:"a",descrizione:"Bandella",prezzo_netto_unitario_finale:10/3,quantita:3,totale_finale:10},
+    {_rowId:"b",descrizione:"Bandella lunga",prezzo_netto_unitario_finale:5,quantita:2,totale_finale:10}],totale_finale:20});
+  const groups=[{ids:["a","b"]}];
+  expect(plain(buildQuotePdfFile(doc,1).bytes)).not.toContain("conferme parziali");
+  const pdf=plain(buildQuotePdfFile({...doc,riequilibrio_gruppi:groups},1).bytes);
+  expect(pdf).toContain("3,333");
+  expect(pdf.split("conferme parziali")).toHaveLength(2);
+  expect(plain(buildQuotePdfFile({...doc,riequilibrio_gruppi:groups,pdf_in_inglese:true},1).bytes)).toContain("partial confirmation");
+});

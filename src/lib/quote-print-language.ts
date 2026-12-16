@@ -81,3 +81,27 @@ export const CUSTOM_PRODUCTS_NOTE = {
 export function translateClientNotes(notes: string, language: PrintLanguage): string {
   return language === "en" ? notes.split(CUSTOM_PRODUCTS_NOTE.it).join(CUSTOM_PRODUCTS_NOTE.en) : notes;
 }
+
+export const BALANCE_NOTE = {
+  it: "I prezzi unitari indicati sono stati determinati considerando la fornitura nella sua interezza. Eventuali variazioni delle quantità o conferme parziali comporteranno la rivalutazione delle condizioni economiche.",
+  en: "Unit prices are based on the complete order. Any change in quantities or partial confirmation will require a review of the commercial terms.",
+} as const;
+
+// Compose at export time so removing a group never erases or duplicates the user's notes.
+export function commercialNotes(doc: Record<string,any>, language: PrintLanguage = "it") {
+  let notes = String(doc.note_cliente ?? "").trim();
+  if (doc.riequilibrio_gruppi?.length) {
+    notes = notes.replace(CUSTOM_PRODUCTS_NOTE.it, CUSTOM_PRODUCTS_NOTE.it.split(". ")[0] + ".")
+      .replace(CUSTOM_PRODUCTS_NOTE.en, CUSTOM_PRODUCTS_NOTE.en.split(". ")[0] + ".")
+      .replace(BALANCE_NOTE.it, "").replace(BALANCE_NOTE.en, "").trim();
+    if (language === "en") notes = notes.replace(CUSTOM_PRODUCTS_NOTE.it.split(". ")[0], CUSTOM_PRODUCTS_NOTE.en.split(". ")[0]);
+    const cents = (n: number) => Math.round(n*100);
+    const printed = (doc.prodotti ?? []).reduce((total: number, p: Record<string,any>) =>
+      total + cents(p.totale_finale ?? p.totale ?? 0), cents(doc.ral_riepilogo?.fixed ?? 0));
+    const delta = cents(doc.totale_finale) - printed;
+    const rounding = delta && Number.isFinite(delta) ? (language==="en" ? "Rounding adjustment " : "Arrotondamento ") +
+      (delta/100).toLocaleString(printLocale(language),{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:"always"}) + " €" : "";
+    notes = [notes, BALANCE_NOTE[language], rounding].filter(Boolean).join("\n\n");
+  }
+  return translateClientNotes(notes, language);
+}

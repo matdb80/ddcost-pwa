@@ -1,8 +1,9 @@
+import {commercialUnit} from "./quote-balance";
 import { ralPrintSwatch } from "./ral-print-swatch";
 import {
   quotePrintLabels,
   printLocale,
-  translateClientNotes,
+  commercialNotes,
   type PrintLanguage,
 } from "./quote-print-language";
 import { refreshQuoteSeriesRal } from "./quote-series-ral-refresh";
@@ -117,7 +118,7 @@ export function buildOneTimeQuotePrintHtml(
         ? `<div>${t.unitPrice}: € ${money(product.prezzo_serie)}</div><div>${t.discount}: ${escapeHtml(discount)}</div><div>${t.netPrice}${ral ? t.withRal : ""}: <strong>€ ${unitPrice.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</strong></div>`
         : null;
       const finish=documentPrintFinish(quote,product,language);
-      return `<tr><td class="num">${index + 1}</td><td>${productName || t.product}${isSeries(product) && !ral ? "" : `<br><strong>${t.color}: ${escapeHtml(finish)}</strong>`}</td><td class="num">${formatNumber(quantity)} ${t.pieces}</td><td class="num">${priceDetails ?? "€ " + (ral ? unitPrice.toLocaleString(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : money(unitPrice))}</td><td class="num">€ ${money(lineTotal)}</td></tr>`;
+      return `<tr><td class="num">${index + 1}</td><td>${productName || t.product}${isSeries(product) && !ral ? "" : `<br><strong>${t.color}: ${escapeHtml(finish)}</strong>`}</td><td class="num">${formatNumber(quantity)} ${t.pieces}</td><td class="num">${priceDetails ?? "€ " + (commercialUnit(quote, product, unitPrice, locale))}</td><td class="num">€ ${money(lineTotal)}</td></tr>`;
     })
     .join("");
   const storedTotal = quote.totale_finale ?? quote.totale;
@@ -160,7 +161,7 @@ export function buildOneTimeQuotePrintHtml(
   );
   // R2 (TKT-20261119-86210002): la nota fissa sui prodotti custom esce in inglese
   // quando è spuntata l'opzione "elabora diciture preventivo in inglese".
-  const clientNotes = translateClientNotes(String(quote.note_cliente ?? "").trim(), language);
+  const clientNotes = commercialNotes(quote, language);
   const companyDetails = [
     COMPANY.address.replace(/Italia$/, t.country),
     COMPANY.vat.replace("P. IVA / C.F.", t.vat),
