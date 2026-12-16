@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import type { ReactNode } from "react";
 import { blankProduct, blankQuote, calculateQuote } from "../lib/quote-calculation";
@@ -86,7 +86,7 @@ it("protects a generated brass prefix when editing and saving its custom finish"
   // la finitura digitata minuscola è convertita subito in maiuscolo (regola v8)
   fireEvent.change(input,{target:{value:"TFP0000042Bz"}});
   expect(input.value).toBe("TFP0000042BZ");
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti[0].codice).toBe("TFP0000042BZ");expect(saved.prodotti[0].codice_temporaneo).toEqual(generated);
@@ -96,7 +96,7 @@ it("saves the standard black finish separately for each product without changing
   mount(doc);
   const checkboxes=await screen.findAllByRole("checkbox",{name:"Goffrato"});
   fireEvent.click(checkboxes[1]);
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>p.nero_standard_goffrato)).toEqual([false,true]);
@@ -110,7 +110,7 @@ it("shows each row's live minute equivalent but still saves its hourly rate",asy
   expect(screen.getByText("(0,5000 €/min)")).toBeTruthy();
   fireEvent.focus(fields[0]);fireEvent.change(fields[0],{target:{value:"21,28"}});
   expect(screen.getByText("(0,3547 €/min)")).toBeTruthy();
-  fireEvent.blur(fields[0]);fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.blur(fields[0]);fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>p.costo_lavoro)).toEqual([21.28,30]);
@@ -180,12 +180,12 @@ it("preserves a long historical description and PDF but blocks saving until it i
   expect((screen.getByRole("button",{name:"Esporta PDF cliente"}) as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(screen.getByRole("button",{name:"Modifica"}));
   fireEvent.change(screen.getByLabelText("Cliente *"),{target:{value:"Cliente modificato"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await screen.findByRole("alert");
   expect(screen.getByRole("alert").textContent).toContain("60 caratteri, spazi inclusi");
   expect(state.calls).toHaveLength(0);
   fireEvent.change(description,{target:{value:"A ".repeat(30)}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   expect(JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson).prodotti[0].descrizione).toBe("A ".repeat(30));
 });
@@ -206,12 +206,12 @@ it("blocks completion until each product has a modification selection",async()=>
   mount({...blankQuote(),stato_preventivo:"bozza",prodotti:[0,1].map(i=>({...blankProduct(),
     descrizione:"Prodotto "+(i+1),gruppo_merceologico:"Bandelle",materiale_prodotto:"ferro",oggetto_modifica:i===0?["occhio"]:[]}))});
   await screen.findByRole("button",{name:"Completa preventivo"});
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   expect(screen.getByText(/Prodotto 2: Seleziona almeno una voce/)).toBeTruthy();
   expect(state.calls).toHaveLength(0);
   const second=screen.getAllByRole("group",{name:"Oggetto della modifica *"})[1];
   fireEvent.click(within(second).getByRole("checkbox",{name:"Occhio"}));
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.finalizeDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.finalizeDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:Record<string,unknown>)=>p.oggetto_modifica)).toEqual([["occhio"],["occhio"]]);
@@ -251,7 +251,7 @@ it("recalculates a saved draft, redistributes the common hours and persists the 
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("5.250,00");
   fireEvent.change(screen.getByLabelText("Ore totali di lavorazione dell'offerta"),{target:{value:"105"}});
   await waitFor(()=>expect(screen.getByLabelText("Ore lavoro attribuite al prodotto 1").textContent).toBe("50h 00'"));
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.lavoro_modalita).toBe("complessivo");
@@ -281,7 +281,7 @@ it("keeps precise allocated per-product hours when a field is focused without ed
   const hours=screen.getAllByLabelText("Ore lavoro prodotto")[0] as HTMLInputElement;
   expect(hours.value).toBe("47h 37'");
   fireEvent.focus(hours);expect(hours.value).toBe("47,62");fireEvent.blur(hours);
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(calculateQuote(saved).lavoro_ore_calcolate).toBeCloseTo(100,10);
@@ -296,7 +296,7 @@ it("lets the user enter 16 and four row hours for quote A and persists that mean
   fireEvent.change(hours[0],{target:{value:"16"}});
   fireEvent.change(hours[1],{target:{value:"4"}});
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("1.181,25");
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.lavoro_modalita).toBe("per_prodotto");
@@ -349,14 +349,14 @@ it("completes and reopens a forfait with description and fixed sale value only",
   expect(screen.queryByLabelText("Codice articolo")).toBeNull();
   expect(screen.queryByLabelText("Materiale *")).toBeNull();
   expect(screen.queryByRole("group",{name:"Oggetto della modifica *"})).toBeNull();
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   expect(screen.getByRole("alert").textContent).toContain("descrizione");
   fireEvent.change(screen.getByLabelText("Descrizione *"),{target:{value:"Lavorazione speciale"}});
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   expect(screen.getByRole("alert").textContent).toContain("valore di vendita");
   const amount=screen.getByLabelText("Valore di vendita a forfait € *");
   fireEvent.focus(amount);fireEvent.change(amount,{target:{value:"125,50"}});fireEvent.blur(amount);
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.finalizeDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.finalizeDraft")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({a_forfait:true,valore_forfait:125.5,materiale_cad:12.34,lavoro_h:16,quantita:""});
@@ -375,7 +375,7 @@ it("keeps standard fields on mixed quotes while showing only the forfait amount 
   expect(toggles.map(c=>c.checked)).toEqual([true,false]);
   expect(screen.getAllByLabelText("Materiale *")).toHaveLength(1);
   expect(screen.getAllByRole("group",{name:"Oggetto della modifica *"})).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   expect(screen.getByRole("alert").textContent).toContain("prodotto 2");
   expect(state.calls).toHaveLength(0);
 });
@@ -395,7 +395,7 @@ it("switches the mobile product header to forfait, validates its amount and reac
   expect(screen.getByRole("heading",{name:"Riepilogo finale"})).toBeTruthy();
   expect(screen.getByText("a forfait/da definire")).toBeTruthy();
   expect(screen.getByText(/Margine complessivo non disponibile/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.finalizeDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.finalizeDraft")!.input.dataJson);
   expect(saved.totale_finale).toBe(250);
@@ -413,7 +413,7 @@ it("reopens an old inox code with P, preserves its recorded prices and saves the
   fireEvent.click(screen.getByRole("button",{name:"Modifica"}));
   fireEvent.click(screen.getByRole("checkbox",{name:"Goffrato (tutti i prodotti)"}));
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("3.113,44");
-  fireEvent.click(screen.getByRole("button",{name:"Salva e sovrascrivi versione attuale"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva e sovrascrivi versione attuale"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.update")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.update")!.input.dataJson);
   expect(saved.prodotti[0].codice).toBe("TBC00000056P");expect(saved.prodotti[0].codice_temporaneo).toEqual(issued);
@@ -433,7 +433,7 @@ it("offers the no-surcharge black textured flag beside RAL, supports mixed finis
   fireEvent.click(ral);expect(screen.queryByRole("checkbox",{name:"Goffrato (tutti i prodotti)"})).toBeNull();
   fireEvent.click(ral);
   expect((screen.getByRole("checkbox",{name:"Goffrato (tutti i prodotti)"}) as HTMLInputElement).indeterminate).toBe(true);
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>p.nero_standard_goffrato)).toEqual([true,false,false]);
@@ -446,7 +446,7 @@ it("exposes the black textured bulk choice in the mobile wizard without enabling
   expect((screen.getByRole("checkbox",{name:"RAL"}) as HTMLInputElement).checked).toBe(false);
   for(let i=0;i<30 && !screen.queryByRole("heading",{name:"Riepilogo finale"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   expect(screen.getByRole("heading",{name:"Riepilogo finale"})).toBeTruthy();
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti[0].nero_standard_goffrato).toBe(true);expect(saved.verniciatura_ral).toBeFalsy();
@@ -464,16 +464,16 @@ it("completes and reopens a series product with four required fields and optiona
  expect((screen.getByLabelText("Sconto di serie") as HTMLInputElement).required).toBe(false);
  expect(screen.queryByRole("combobox",{name:"Gruppo merceologico *"})).toBeNull();
  expect(screen.queryByRole("textbox",{name:"Costo €/h"})).toBeNull();
- fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+ fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
  expect(screen.getByRole("alert").textContent).toContain("codice articolo");
  fireEvent.change(screen.getByLabelText("Codice articolo *"),{target:{value:"STD-123"}});
  fireEvent.change(screen.getByLabelText("Descrizione *"),{target:{value:"Articolo di serie"}});
- fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+ fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
  expect(screen.getByRole("alert").textContent).toContain("prezzo unitario");
  for(const [name,value] of [["Quantità *","10"],["Prezzo unitario base €/pz *","12,50"]]){
   const input=screen.getByLabelText(name);fireEvent.focus(input);fireEvent.change(input,{target:{value}});fireEvent.blur(input);
  }
- fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+ fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
  await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.finalizeDraft")).toBe(true));
  const saved=JSON.parse(state.calls.find(c=>c.path==="quote.finalizeDraft")!.input.dataJson);
  expect(saved.totale_finale).toBe(125);expect(saved.prodotti[0]).toMatchObject({prodotto_di_serie:true,prezzo_serie:12.5,quantita:10,materiale_cad:12.34,lavoro_h:16});
@@ -521,7 +521,7 @@ it.each([false,true])("preserves historical series discounts and net totals when
     for(let i=0;i<4&&!screen.queryByRole("heading",{name:"Riepilogo finale"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
     expect(screen.getByRole("heading",{name:"Riepilogo finale"})).toBeTruthy();
    }
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   return JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
  };
@@ -546,7 +546,7 @@ it.each([false,true])('copies the selected first product immediately below its s
   for(let i=0;i<4&&!screen.queryByRole('button',{name:'Copia prodotto 1'});i++)fireEvent.click(await screen.findByRole('button',{name:'Avanti'}));
   fireEvent.click(await screen.findByRole('button',{name:'Copia prodotto 1'}));
   if(mobile)fireEvent.click(screen.getByRole('button',{name:'Vista completa'}));
-  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'}));
+  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>p.descrizione)).toEqual(['Primo','Primo','Secondo']);
@@ -555,9 +555,9 @@ it.each([false,true])('copies the selected first product immediately below its s
 it('requires an explicit continue action for missing costs and saves the warning',async()=>{
   mount({...blankQuote(),cliente:'Prova',stato_preventivo:'bozza',prodotti:[{...blankProduct(),descrizione:'Primo',gruppo_merceologico:'Bandelle',materiale_prodotto:'ferro',oggetto_modifica:['occhio']}]});
   vi.mocked(window.confirm).mockReturnValueOnce(false);
-  fireEvent.click(await screen.findByRole('button',{name:'Completa preventivo'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Completa preventivo'})); confirmFinish();
   await waitFor(()=>expect(window.confirm).toHaveBeenCalled());expect(state.calls.filter(c=>c.path==='quote.finalizeDraft')).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'}));
+  fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.finalizeDraft')).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==='quote.finalizeDraft')!.input.dataJson);
   expect(saved.costi_incompleti.length).toBeGreaterThan(0);expect(saved.costi_incompleti_conferma).toBeTruthy();
@@ -568,7 +568,7 @@ it('offers mutually exclusive inox grades and persists the selected one',async()
   const a=screen.getByRole('checkbox',{name:'AISI 304'}) as HTMLInputElement,b=screen.getByRole('checkbox',{name:'AISI 316'}) as HTMLInputElement;
   fireEvent.click(a);expect(a.checked).toBe(true);expect(b.checked).toBe(false);
   fireEvent.click(b);expect(a.checked).toBe(false);expect(b.checked).toBe(true);
-  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'}));
+  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));
   expect(JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson).prodotti[0].inox_aisi).toBe('316');
 });
@@ -585,7 +585,7 @@ it('searches groups, confirms global rename and keeps unsaved quote fields',asyn
   fireEvent.click(screen.getByRole('button',{name:'Conferma modifica in tutti i preventivi'}));
   await waitFor(()=>expect(state.calls.some(c=>c.path==='productGroup.rename')).toBe(true));
   await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
-  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'}));
+  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));
   const p=JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson).prodotti[0];
   expect(p).toMatchObject({descrizione:'Non perdere',gruppo_merceologico:'Cardini speciali',gruppo_merceologico_id:2});
@@ -637,7 +637,7 @@ it('uppercases the manual suffix typed or pasted in the row code field, through 
   // il codice è tornato al valore iniziale: rendo il documento «modificato» con la descrizione
   fireEvent.change(screen.getByLabelText('Descrizione *'),{target:{value:'Ottone lavorato'}});
   // salvataggio
-  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'}));
+  fireEvent.click(screen.getByRole('button',{name:'Salva bozza'})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson);
   expect(saved.prodotti[0].codice).toBe('TRN0000037BZ');
@@ -653,7 +653,7 @@ it('uppercases the manual suffix typed or pasted in the row code field, through 
   // v13: il pulsante scarica il PDF del generatore interno (non più la finestra di stampa)
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     const text=await download.textOf(0);
     expect(text).toContain('TRN0000037BZ');
@@ -687,13 +687,13 @@ it.each([false,true])('recovers an old series RAL quote in mobile=%s, exports th
   if(mobile)fireEvent.click(screen.getByRole('button',{name:'Vista completa'}));
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     const pdfText=await download.textOf(0);
     for(const text of ['FCA00504HBIO6021','FSP001012NIO6021','Spagnolette (Standard)','+100%','120,00'])expect(pdfText).toContain(text);
     expect(state.calls).toHaveLength(0);
     fireEvent.click(screen.getByRole('button',{name:'Modifica'}));
-    fireEvent.click(screen.getByRole('button',{name:'Salva e sovrascrivi versione attuale'}));
+    fireEvent.click(screen.getByRole('button',{name:'Salva e sovrascrivi versione attuale'})); confirmFinish();
     await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.update')).toBe(true));
     const request=state.calls.find(c=>c.path==='quote.update')!.input,saved=JSON.parse(request.dataJson);
     expect(request).toMatchObject({expectedToken:'test-version',totalFinal:'120'});
@@ -721,12 +721,12 @@ it.each([false,true])('stores the PDF language choice in mobile=%s without recal
   if(mobile)fireEvent.click(screen.getByRole('button',{name:'Vista completa'}));
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     const pdfText=await download.textOf(0);
     expect(pdfText).toContain('Total net quotation');
     expect(pdfText).toContain('74.25');
-    fireEvent.click(screen.getByRole('button',{name:'Salva e sovrascrivi versione attuale'}));
+    fireEvent.click(screen.getByRole('button',{name:'Salva e sovrascrivi versione attuale'})); confirmFinish();
     await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.update')).toBe(true));
     const saved=JSON.parse(state.calls.find(c=>c.path==='quote.update')!.input.dataJson);
     expect(saved.pdf_in_inglese).toBe(true);expect(saved.totale_finale).toBe(74.25);expect(saved.prodotti).toEqual(historical.prodotti);
@@ -741,7 +741,7 @@ it.each([false,true])('exports the actual saved revision even when its JSON is s
   await screen.findByRole('heading',{name:'Preventivo DDC90007/2026 — rev. 3'});
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     expect(download.files[0].name).toMatch(/^\d{4}_DDC90007_REV\.3\.pdf$/);
     const pdfText=await download.textOf(0);
@@ -758,7 +758,7 @@ it.each([false,true])("moves products in desktop/mobile, keeps price selection, 
   expect(up.disabled).toBe(true);
   fireEvent.click(screen.getByRole("button",{name:"Sposta giù prodotto 1"}));
   if(mobile)fireEvent.click(screen.getByRole("button",{name:"Vista completa"}));
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>[p.descrizione,p.quantita])).toEqual([["Secondo",20],["Primo",10]]);
@@ -783,7 +783,7 @@ it("copies an issued natural code once, retries the same request after failure a
   expect(state.calls.filter(c=>c.path==="temporaryProduct.duplicate")[0].input).toEqual(state.calls.filter(c=>c.path==="temporaryProduct.duplicate")[1].input);
   const fields=screen.getAllByLabelText("Codice articolo") as HTMLInputElement[];
   expect(fields.map(f=>f.value)).toEqual([generated.code,"TBC000007760",""]);
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti[0].codice_temporaneo).toEqual(generated);
@@ -808,7 +808,7 @@ it.each([false,true])("sets an exact product position and retains it after savin
   expect(screen.getAllByLabelText("Descrizione *").map(e=>(e as HTMLInputElement).value)).toEqual(["Terzo","Primo","Secondo","Quarto","Quinto"]);
   const fourth=screen.getByRole("textbox",{name:"Posizione prodotto 4"});
   fireEvent.change(fourth,{target:{value:"5"}});fireEvent.blur(fourth);
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>[p.descrizione,p.quantita,p.materiale_cad])).toEqual([["Terzo",3,12],["Primo",1,10],["Secondo",2,11],["Quinto",5,14],["Quarto",4,13]]);
@@ -892,11 +892,11 @@ it("v13: export and email produce the SAME bytes for the same quote (un solo PDF
   const download=mockPdfDownload();
   try{
     // «Prepara email» usato direttamente, SENZA prima esportare (ramo download+mailto)
-    fireEvent.click(screen.getByRole('button',{name:'Prepara email (PDF da allegare)'}));
+    fireEvent.click(screen.getByRole('button',{name:'Prepara email (PDF da allegare)'})); confirmFinish();
     await screen.findByText(/Allega manualmente il file nel programma di posta/);
     await waitFor(()=>expect(download.files).toHaveLength(1));
     // «Esporta PDF cliente»: scarica lo stesso file
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(2));
     expect(download.files[1].name).toBe(download.files[0].name);
     const a=new Uint8Array(await download.files[0].arrayBuffer());
@@ -978,7 +978,7 @@ it("v18: un allegato non recuperabile è escluso singolarmente, gli altri restan
   await screen.findByRole('button',{name:'Esporta PDF cliente'});
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     // il ciclo ha tentato tutte e tre le letture, senza fermarsi al fallimento
     expect(state.attachmentGets).toEqual([11,12,13]);
@@ -1009,7 +1009,7 @@ it("v18: l'avviso di recupero segue la lingua del PDF e precede quelli di conver
   await screen.findByRole('button',{name:'Esporta PDF cliente'});
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     expect(state.attachmentFiles).toEqual(["primo.png","nota.txt"]);
     // gli avvisi convivono nello stesso contenitore (un <p> per avviso):
@@ -1038,7 +1038,7 @@ it("v19: solo gli allegati selezionati entrano nel PDF, gli storici NULL restano
   await screen.findByRole('button',{name:'Esporta PDF cliente'});
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     // il file escluso non viene nemmeno recuperato dall'archivio
     expect(state.attachmentGets).toEqual([11,13]);
@@ -1086,7 +1086,7 @@ it("v19: con nessun allegato selezionato il PDF esce senza pagine allegato e sen
   await screen.findByRole('button',{name:'Esporta PDF cliente'});
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'}));
+    fireEvent.click(screen.getByRole('button',{name:'Esporta PDF cliente'})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     expect(state.attachmentGets).toEqual([]);
     expect(state.attachmentFiles).toBeNull();
@@ -1106,7 +1106,7 @@ it("saves the estimated delivery weeks with the draft and finds them on reopen",
   fireEvent.change(field,{target:{value:"4,5"}});
   expect(field.value).toBe("");
   fireEvent.change(field,{target:{value:"4"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.consegna_settimane).toBe(4);
@@ -1126,7 +1126,7 @@ it("never stores 0 as delivery weeks: the draft is rejected and the saved value 
   // nessuna modifica reale → il salvataggio resta disabilitato
   expect((screen.getByRole("button",{name:"Salva bozza"}) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Cliente *"),{target:{value:"Cliente nuovo"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.consegna_settimane).toBeNull();
@@ -1171,7 +1171,7 @@ it("v22: dal wizard mobile la sola consegna stimata non ricalcola gli importi st
   // avanti fino al riepilogo: il totale resta quello storico (nessuna anteprima di ricalcolo a 20,00 €)
   for(let i=0;i<15&&!screen.queryByRole("heading",{name:"Riepilogo finale"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("74,25");
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   expect(saved.consegna_settimane).toBe(4);
@@ -1185,7 +1185,7 @@ it("v22: dal wizard mobile la sola consegna stimata non ricalcola gli importi st
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("74,25");
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"}));
+    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
     const pdfText=await download.textOf(0);
     expect(pdfText).toContain("Consegna stimata: 4 settimane dalla conferma scritta");
@@ -1216,7 +1216,7 @@ it("v22: dal wizard una modifica effettiva al costo continua ad attivare il rica
   // al riepilogo l'anteprima mostra il ricalcolo, non più il totale storico
   for(let i=0;i<25&&!screen.queryByRole("heading",{name:"Riepilogo finale"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   expect(screen.getByLabelText("Totale preventivo").textContent).not.toContain("74,25");
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   // gli importi salvati sono quelli del ricalcolo, non quelli storici divergenti
@@ -1253,9 +1253,9 @@ it("v23: caso DDC90020 — storico intatto all'apertura, correzione guidata, sup
   // export, email e copia sono bloccati finché la riga non è corretta
   const blocked=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"}));
+    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"})); confirmFinish();
     await screen.findByText(v23RowError);
-    fireEvent.click(screen.getByRole("button",{name:"Prepara email (PDF da allegare)"}));
+    fireEvent.click(screen.getByRole("button",{name:"Prepara email (PDF da allegare)"})); confirmFinish();
     fireEvent.click(screen.getByRole("button",{name:"Copia per email / documento"}));
     expect(blocked.files).toHaveLength(0);
   }finally{blocked.restore();}
@@ -1268,7 +1268,7 @@ it("v23: caso DDC90020 — storico intatto all'apertura, correzione guidata, sup
   expect(v23Line("Totale riga: 210,00\u00A0€")).toBeTruthy();
   expect(screen.queryByText("Supplemento RAL da calcolare")).toBeNull();
   // salvataggio definitivo: importi dal motore, cambio colore voce unica
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({codice:"VBCD091Z03IN",netto_prima_ral:17.5,ral_percentuale:50,ral_ricarico_cad:8.75,prezzo_netto_unitario_finale:26.25,totale_finale:210});
@@ -1287,9 +1287,9 @@ it("v23: caso DDC90020 — storico intatto all'apertura, correzione guidata, sup
   // export ed email producono lo stesso PDF, con codice convertito e importi attesi
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"}));
+    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button",{name:"Prepara email (PDF da allegare)"}));
+    fireEvent.click(screen.getByRole("button",{name:"Prepara email (PDF da allegare)"})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(2));
     const exportText=await download.textOf(0),emailText=await download.textOf(1);
     expect(emailText).toBe(exportText);
@@ -1308,12 +1308,12 @@ it("v23: con il codice RAL cotto la bozza si salva, il completamento è bloccato
   expect(screen.getByText(v23Warning)).toBeTruthy();
   // bozza: consentita, il codice resta quello digitato
   fireEvent.change(screen.getByLabelText(/Descrizione/),{target:{value:"Valvola a sfera DN25"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const draft=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(draft.prodotti[0].codice).toBe("VBCD091Z03IO7035");
   // completamento: bloccato, l'errore nomina la riga da correggere
-  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"}));
+  fireEvent.click(screen.getByRole("button",{name:"Completa preventivo"})); confirmFinish();
   await screen.findByText(v23RowError);
   expect(state.calls.some(c=>c.path==="quote.finalizeDraft")).toBe(false);
   // export da bozza: comportamento esistente invariato (pulsante disabilitato)
@@ -1328,7 +1328,7 @@ it("v23: wizard — avviso al passo codice, completamento bloccato fino alla cor
   expect(screen.getByText("Supplemento RAL da calcolare")).toBeTruthy();
   fireEvent.click(screen.getByRole("button",{name:"Modifica preventivo"}));
   // completamento bloccato: si torna al passo del codice con l'errore sulla riga
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await screen.findByRole("heading",{name:"Codice articolo"});
   expect(screen.getByText(v23RowError)).toBeTruthy();
   expect(screen.getByText(v23Warning)).toBeTruthy();
@@ -1341,7 +1341,7 @@ it("v23: wizard — avviso al passo codice, completamento bloccato fino alla cor
   for(let i=0;i<15&&!screen.queryByRole("heading",{name:"Riepilogo finale"});i++)fireEvent.click(screen.getByRole("button",{name:"Avanti"}));
   expect(v23Line("+50% per RAL · +8,75 €/pz")).toBeTruthy();
   expect(screen.getByLabelText("Totale preventivo").textContent).toContain("260,00");
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({codice:"VBCD091Z03IN",ral_percentuale:50,ral_ricarico_cad:8.75,prezzo_netto_unitario_finale:26.25,totale_finale:210});
@@ -1382,14 +1382,14 @@ it("v23: anche per un prodotto speciale il codice RAL cotto è segnalato e blocc
   fireEvent.click(screen.getByRole("button",{name:"Modifica"}));
   // salvataggio definitivo bloccato finché la riga non è corretta
   fireEvent.change(input,{target:{value:"VBCD091Z03IO7036"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await screen.findByText(/correggi il codice articolo della riga 1 \(VBCD091Z03IO7036\)/);
   expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(false);
   // correzione col pulsante e salvataggio
   fireEvent.click(screen.getByRole("button",{name:"Usa VBCD091Z03IN"}));
   expect(input.value).toBe("VBCD091Z03IN");
   expect(screen.getByText("Codice nel PDF cliente: VBCD091Z03IO9010")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   expect(saved.prodotti[0].codice).toBe("VBCD091Z03IN");
@@ -1416,13 +1416,13 @@ it("v24: nylon con RAL cotto — nessun blocco né pulsante, motivo di esclusion
   // export PDF consentito
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"}));
+    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
   }finally{download.restore();}
   // salvataggio definitivo consentito: la riga resta nylon a 0%
   fireEvent.click(screen.getByRole("button",{name:"Modifica"}));
   fireEvent.change(screen.getByLabelText(/Descrizione/),{target:{value:"Larghetta nylon 35mm"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({codice:"LRNG211605NO7035",ral_percentuale:0,ral_ricarico_cad:0,prezzo_netto_unitario_finale:10,totale_finale:20});
@@ -1445,12 +1445,12 @@ it("v24: riga a forfait — motivo di esclusione su desktop e nel wizard, riga d
   // export e salvataggio consentiti
   const download=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"}));
+    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"})); confirmFinish();
     await waitFor(()=>expect(download.files).toHaveLength(1));
   }finally{download.restore();}
   fireEvent.click(screen.getByRole("button",{name:"Modifica"}));
   fireEvent.change(screen.getAllByLabelText(/Descrizione/)[0],{target:{value:"Valvola a sfera DN25"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({codice:"VBCD091Z03IN",ral_percentuale:50});
@@ -1482,13 +1482,13 @@ it("v24: codice con trattino — avviso senza pulsante, riga da calcolare, blocc
   // export bloccato
   const blocked=mockPdfDownload();
   try{
-    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"}));
+    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"})); confirmFinish();
     await screen.findByText(rowError);
     expect(blocked.files).toHaveLength(0);
   }finally{blocked.restore();}
   // salvataggio definitivo bloccato finché l'operatore non corregge a mano
   fireEvent.click(screen.getByRole("button",{name:"Modifica"}));
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await screen.findByText(rowError);
   expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(false);
   // correzione manuale al codice standard valido: supplemento dal motore e salvataggio
@@ -1496,7 +1496,7 @@ it("v24: codice con trattino — avviso senza pulsante, riga da calcolare, blocc
   expect(screen.getByText("Codice nel PDF cliente: VBCD091Z03IO9010")).toBeTruthy();
   expect(v23Line("+50% per RAL · +8,75 €/pz · Prezzo finale: 26,25 €/pz")).toBeTruthy();
   expect(screen.queryByText("Supplemento RAL da calcolare")).toBeNull();
-  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva nuova versione"})); confirmFinish();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveRevision")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveRevision")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({codice:"VBCD091Z03IN",ral_percentuale:50,ral_ricarico_cad:8.75,prezzo_netto_unitario_finale:26.25,totale_finale:210});
@@ -1514,7 +1514,7 @@ it("opens the selected revision as an independent editable quote and saves only 
   mountNew(false,"/preventivi/new?duplica=10");
   expect((await screen.findAllByLabelText("Descrizione *")).map(field=>(field as HTMLInputElement).value)).toEqual(["Staffa","Montaggio"]);
   fireEvent.change(screen.getByLabelText("Cliente *"),{target:{value:"Nuovo cliente"}});
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(call=>call.path==="quote.saveDraft")).toBe(true));
   const call=state.calls.find(call=>call.path==="quote.saveDraft")!;
   expect(call.input.sourceId).toBeUndefined();
@@ -1555,7 +1555,7 @@ it("mirrors quantities immediately in both directions, independently per product
   expect(top.map(field=>field.value)).toEqual(["2","8"]);
   fireEvent.change(top[1],{target:{value:"5"}});
   expect(series.value).toBe("5");
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti.map((p:any)=>p.quantita)).toEqual([2,5]);
@@ -1580,7 +1580,7 @@ it("edits decimal hours, places setup immediately after labor and never bills ro
   fireEvent.change(hours,{target:{value:"1,335"}});
   expect(hours.value).toBe("1,33");
   fireEvent.blur(hours);
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved.prodotti[0]).toMatchObject({lavoro_h:1.33,attrezzaggi_h:1.75});
@@ -1602,7 +1602,7 @@ it.each(["complessivo","per_prodotto"])("edits one duration from either field an
   fireEvent.blur(row);fireEvent.focus(total);fireEvent.change(total,{target:{value:"1,5"}});
   expect(row.value).toBe("1h 30'");
   fireEvent.blur(total);
-  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+  fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
   await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
   const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
   expect(saved).toMatchObject({lavoro_ore_totali:1.5,lavoro_ore_calcolate:1.5});
@@ -1699,7 +1699,7 @@ it.each([false,true])("keeps price balancing optional, persists only an explicit
   fireEvent.click(screen.getByText("Applica"));
   expect(screen.getByText("Attivo · Bandelle")).toBeTruthy();
   if(!mobile){
-    fireEvent.click(screen.getByRole("button",{name:"Salva bozza"}));
+    fireEvent.click(screen.getByRole("button",{name:"Salva bozza"})); confirmDraft();
     await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
     const saved=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
     expect(calculateQuote(saved).prodotti.map((p:Record<string,number>)=>p.prezzo_netto_unitario_finale)).toEqual([9,10,11,12,4.5]);
@@ -1708,4 +1708,64 @@ it.each([false,true])("keeps price balancing optional, persists only an explicit
   fireEvent.click(screen.getByText("Ripristina prezzi originali"));
   fireEvent.click(screen.getByText("Applica"));
   expect(screen.getByText("Facoltativo · Nessun riequilibrio applicato")).toBeTruthy();
+});
+
+function confirmFinish(){
+  const choice=screen.queryByText("Ho finito");
+  if(choice)fireEvent.click(choice);
+}
+
+function confirmDraft(){
+  const choice=screen.queryByText("Riprenderò più tardi · Salva bozza");
+  if(choice)fireEvent.click(choice);
+}
+
+it("asks whether work is finished, persists a paused draft and counts the next session once",async()=>{
+  const start=Date.now();
+  const now=vi.spyOn(Date,"now").mockReturnValue(start);
+  try{
+    const original={...blankQuote(),stato_preventivo:"bozza",prodotti:[{...blankProduct(),
+      descrizione:"Bandella",materiale_prodotto:"ferro",gruppo_merceologico:"Bandelle",oggetto_modifica:["occhio"]}]};
+    mount(original);
+    const complete=await screen.findByRole("button",{name:"Completa preventivo"});
+    now.mockReturnValue(start+180000);
+    fireEvent.click(complete);
+    expect(screen.getByRole("heading",{name:"Hai finito di preparare il preventivo?"})).toBeTruthy();
+    expect(state.calls).toHaveLength(0);
+    await act(async()=>{fireEvent.click(screen.getByText("Continua a lavorare"));});
+    fireEvent.click(complete);
+    fireEvent.click(screen.getByText("Riprenderò più tardi · Salva bozza"));
+    await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
+    const draft=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
+    expect(draft.tempo_preparazione).toEqual({ms:180000,completed:false});
+    expect(screen.getByText("Conteggio in pausa")).toBeTruthy();
+    cleanup();state.calls=[];
+    now.mockReturnValue(start+86400000);
+    mount(draft);
+    const finish=await screen.findByRole("button",{name:"Completa preventivo"});
+    now.mockReturnValue(start+86400000+120000);
+    fireEvent.click(finish);
+    fireEvent.click(screen.getByText("Ho finito"));
+    await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.finalizeDraft")).toBe(true));
+    const final=JSON.parse(state.calls.find(c=>c.path==="quote.finalizeDraft")!.input.dataJson);
+    expect(final.tempo_preparazione).toEqual({ms:300000,completed:true});
+    expect(final.totale_finale).toEqual(calculateQuote(original).totale_finale);
+  }finally{now.mockRestore();}
+});
+
+it("checks after ten idle minutes and keeps a manual interruption paused",()=>{
+  vi.useFakeTimers();
+  try{
+    mountNew();
+    act(()=>{vi.advanceTimersByTime(600000);});
+    expect(screen.getByText(/Sei fermo da 10 minuti/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/Sì, interrompi e togli/));
+    expect(screen.getByText("Conteggio in pausa")).toBeTruthy();
+    expect(screen.getByLabelText("Tempo di preparazione").textContent).toBe("00:00:00");
+    fireEvent.click(screen.getByText("Riprendi"));
+    act(()=>{vi.advanceTimersByTime(600000);});
+    fireEvent.click(screen.getByText(/No, stavo lavorando/));
+    act(()=>{vi.advanceTimersByTime(1000);});
+    expect(screen.getByLabelText("Tempo di preparazione").textContent).toBe("00:10:01");
+  }finally{vi.useRealTimers();}
 });

@@ -70,7 +70,7 @@ function BalanceDialog({doc,onApply,close}:Props & {close:()=>void}) {
   const needsGroup=mixed && !groups.length && target!=null && (target!==doc.target_totale || balanceGroups(doc).length>0);
   const warning=quote?.prodotti.some((p:Product)=>groupFor(draft,p) && p.prezzo_netto_unitario_finale < p.full_cost-1e-8);
   return <Dialog open onOpenChange={v=>{if(!v) close();}}>
-    <DialogContent className="flex max-h-[94dvh] flex-col gap-3 overflow-hidden p-4 text-sm sm:max-w-4xl sm:p-6">
+    <DialogContent data-balance-help="" className="flex max-h-[94dvh] flex-col gap-3 overflow-hidden p-4 text-sm sm:max-w-4xl sm:p-6">
       <div>
         <DialogTitle className="pr-6">Riequilibrio commerciale dei prezzi</DialogTitle>
         <DialogDescription className="mt-1">Ridistribuisci i prezzi tra prodotti simili. I costi di produzione restano invariati.</DialogDescription>

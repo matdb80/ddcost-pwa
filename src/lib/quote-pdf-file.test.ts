@@ -617,3 +617,18 @@ it("prints the whole-order clause only for balanced quotes and preserves a fract
   expect(pdf.split("conferme parziali")).toHaveLength(2);
   expect(plain(buildQuotePdfFile({...doc,riequilibrio_gruppi:groups,pdf_in_inglese:true},1).bytes)).toContain("partial confirmation");
 });
+
+it("puts confirmed preparation time once at the end of the quote before the conditions, in both languages",()=>{
+  for(const en of [false,true]){
+    const doc=fixture({tempo_preparazione:{ms:4800000,completed:true},pdf_in_inglese:en,note_cliente:"Verifica disegno"});
+    const duration=en?"1 hour and 20 minutes":"1 ora e 20 minuti";
+    for(const text of [plain(buildQuotePdfFile(doc,1).bytes),buildOneTimeQuotePrintHtml(doc)]){
+      expect(text.split(duration)).toHaveLength(2);
+      expect(text.indexOf(duration)).toBeGreaterThan(text.indexOf("Verifica disegno"));
+      expect(text).toContain(en?"not to proceed":"non procedere");
+    }
+    const draft={...doc,stato_preventivo:"bozza"};
+    expect(plain(buildQuotePdfFile(draft,1).bytes)).not.toContain(duration);
+  }
+  expect(plain(buildQuotePdfFile(fixture(),1).bytes)).not.toContain("Abbiamo dedicato");
+});

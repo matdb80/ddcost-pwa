@@ -42,26 +42,36 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 const draft=()=>({...blankQuote(),cliente:'Test',stato_preventivo:'bozza',prodotti:[{...blankProduct(),codice:'ABC',descrizione:'Bandella',gruppo_merceologico:'Bandelle',materiale_prodotto:'ferro',oggetto_modifica:['occhio'],materiale_cad:10,quantita:2,prezzo_manuale:54}]});
 it('R5-E01: desktop activates, completes, reopens and retains gross',async()=>{
- mount(draft());fireEvent.click(await screen.findByRole('checkbox',{name:'Generare lordo da sconto cliente'}));fireEvent.change(screen.getByLabelText('Sconto cliente (es. 40+10%)'),{target:{value:'50'}});fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'}));
+ mount(draft());fireEvent.click(await screen.findByRole('checkbox',{name:'Generare lordo da sconto cliente'}));fireEvent.change(screen.getByLabelText('Sconto cliente (es. 40+10%)'),{target:{value:'50'}});fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'})); confirmFinish();
  await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.finalizeDraft')).toBe(true));const saved=JSON.parse(state.calls.find(c=>c.path==='quote.finalizeDraft')!.input.dataJson);expect(saved.prodotti[0].genera_listino).toBe(true);expect(saved.prodotti[0].listino_lordo).toBe(108);
  cleanup();mount(saved);expect((await screen.findByRole('checkbox',{name:'Generare lordo da sconto cliente'}) as HTMLInputElement).checked).toBe(true);
 });
 it('R5-E02: invalid discount blocks completion',async()=>{
- mount(draft());fireEvent.click(await screen.findByRole('checkbox',{name:'Generare lordo da sconto cliente'}));fireEvent.change(screen.getByLabelText('Sconto cliente (es. 40+10%)'),{target:{value:'abc'}});fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'}));await new Promise(r=>setTimeout(r,50));expect(state.calls.filter(c=>c.path==='quote.finalizeDraft')).toHaveLength(0);
+ mount(draft());fireEvent.click(await screen.findByRole('checkbox',{name:'Generare lordo da sconto cliente'}));fireEvent.change(screen.getByLabelText('Sconto cliente (es. 40+10%)'),{target:{value:'abc'}});fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'})); confirmFinish();await new Promise(r=>setTimeout(r,50));expect(state.calls.filter(c=>c.path==='quote.finalizeDraft')).toHaveLength(0);
 });
 it('R5-E03: reordering preserves the original historical reference',async()=>{
- const d=draft();d.prodotti.push({...d.prodotti[0],codice:'DEF',descrizione:'Secondo'});mount({...d,listino:{product_index_riferimento:0,prezzo_listino_generato:108,sconto_riferimento:'50'}});fireEvent.click(await screen.findByRole('button',{name:'Sposta giù prodotto 1'}));fireEvent.click(screen.getByRole('button',{name:'Salva bozza'}));await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));const saved=JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson);expect(saved.prodotti.map((p:any)=>p.codice)).toEqual(['DEF','ABC']);expect(saved.listino.product_index_riferimento).toBe(1);
+ const d=draft();d.prodotti.push({...d.prodotti[0],codice:'DEF',descrizione:'Secondo'});mount({...d,listino:{product_index_riferimento:0,prezzo_listino_generato:108,sconto_riferimento:'50'}});fireEvent.click(await screen.findByRole('button',{name:'Sposta giù prodotto 1'}));fireEvent.click(screen.getByRole('button',{name:'Salva bozza'})); confirmDraft();await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));const saved=JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson);expect(saved.prodotti.map((p:any)=>p.codice)).toEqual(['DEF','ABC']);expect(saved.listino.product_index_riferimento).toBe(1);
 });
 it('R5-E04: brass with RAL cannot be finalized',async()=>{
- const d=draft();d.prodotti[0].materiale_prodotto='ottone';mount({...d,verniciatura_ral:{color:'6021',textured:false}});fireEvent.click(await screen.findByRole('button',{name:'Completa preventivo'}));expect(state.calls.filter(c=>c.path==='quote.finalizeDraft')).toHaveLength(0);expect(screen.getByRole('alert').textContent).toMatch(/ottone/);
+ const d=draft();d.prodotti[0].materiale_prodotto='ottone';mount({...d,verniciatura_ral:{color:'6021',textured:false}});fireEvent.click(await screen.findByRole('button',{name:'Completa preventivo'})); confirmFinish();expect(state.calls.filter(c=>c.path==='quote.finalizeDraft')).toHaveLength(0);expect(screen.getByRole('alert').textContent).toMatch(/ottone/);
 });
 it('R5-E05: mobile advanced per-row listino can be entered and finalized',async()=>{
  mount(draft(),true);await screen.findByTestId('quote-mobile-wizard');fireEvent.click(screen.getByRole('checkbox',{name:'Opzioni avanzate'}));
  for(let i=0;i<60&&!screen.queryByRole('heading',{name:'Listino lordo del prodotto'});i++)fireEvent.click(screen.getByRole('button',{name:'Avanti'}));expect(screen.getByRole('heading',{name:'Listino lordo del prodotto'})).toBeTruthy();
  fireEvent.click(screen.getByRole('checkbox',{name:'Generare lordo da sconto cliente'}));fireEvent.change(screen.getByLabelText('Sconto cliente (es. 40+10%)'),{target:{value:'40+10%'}});expect(screen.getByText('€ 100,00')).toBeTruthy();
- for(let i=0;i<40&&!screen.queryByRole('heading',{name:'Riepilogo finale'});i++)fireEvent.click(screen.getByRole('button',{name:'Avanti'}));fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'}));await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.finalizeDraft')).toBe(true));const saved=JSON.parse(state.calls.find(c=>c.path==='quote.finalizeDraft')!.input.dataJson);expect(saved.prodotti[0].listino_lordo).toBe(100);expect(saved.prodotti[0].prezzo_netto_unitario_finale).toBe(54);
+ for(let i=0;i<40&&!screen.queryByRole('heading',{name:'Riepilogo finale'});i++)fireEvent.click(screen.getByRole('button',{name:'Avanti'}));fireEvent.click(screen.getByRole('button',{name:'Completa preventivo'})); confirmFinish();await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.finalizeDraft')).toBe(true));const saved=JSON.parse(state.calls.find(c=>c.path==='quote.finalizeDraft')!.input.dataJson);expect(saved.prodotti[0].listino_lordo).toBe(100);expect(saved.prodotti[0].prezzo_netto_unitario_finale).toBe(54);
 });
 it('R5-E06: deleting the historic reference never assigns gross to a different row',async()=>{
  const d=draft();d.prodotti.push({...d.prodotti[0],codice:'DEF',descrizione:'Secondo'});mount({...d,listino:{product_index_riferimento:0,prezzo_listino_generato:108,sconto_riferimento:'50'}});
- fireEvent.click((await screen.findAllByTitle('Rimuovi prodotto'))[0]);fireEvent.click(screen.getByRole('button',{name:'Salva bozza'}));await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));const saved=JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson);expect(saved.prodotti[0].codice).toBe('DEF');expect(saved.listino).toBeUndefined();
+ fireEvent.click((await screen.findAllByTitle('Rimuovi prodotto'))[0]);fireEvent.click(screen.getByRole('button',{name:'Salva bozza'})); confirmDraft();await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));const saved=JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson);expect(saved.prodotti[0].codice).toBe('DEF');expect(saved.listino).toBeUndefined();
 });
+
+function confirmFinish(){
+  const choice=screen.queryByText("Ho finito");
+  if(choice)fireEvent.click(choice);
+}
+
+function confirmDraft(){
+  const choice=screen.queryByText("Riprenderò più tardi · Salva bozza");
+  if(choice)fireEvent.click(choice);
+}

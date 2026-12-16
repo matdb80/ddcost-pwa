@@ -1,3 +1,4 @@
+import {preparationNote} from "./quote-preparation";
 import {commercialUnit} from "./quote-balance";
 /**
  * R3 (TKT-20261117-84210001): genera il VERO file PDF del preventivo
@@ -600,6 +601,19 @@ export function buildQuotePdfFile(
       { text: "*", bold: true, color: SPECIAL_BLUE },
       { text: ` ${t.special}` },
     ], { size: 9 });
+  }
+
+  const preparation=preparationNote(quote,language);
+  if(preparation){
+    const lines=wrap(preparation,9,CONTENT_W);
+    c.ensureSpace(28+lines.length*12);
+    c.y+=14;
+    c.hlineBox(c.y,MARGIN,PAGE_W-MARGIN);
+    c.y+=14;
+    for(const line of lines){
+      c.text(MARGIN,c.y,line,{size:9});
+      c.y+=12;
+    }
   }
 
   // v16: le pagine-allegato vanno tra il preventivo e le condizioni di vendita,

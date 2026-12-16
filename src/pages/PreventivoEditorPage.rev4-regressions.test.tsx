@@ -67,7 +67,7 @@ function advanceTo(title:string){
  expect(screen.getByRole('heading',{name:title})).toBeTruthy();
 }
 async function saveDraft(){
- fireEvent.click(screen.getByRole('button',{name:'Salva bozza'}));
+ fireEvent.click(screen.getByRole('button',{name:'Salva bozza'})); confirmDraft();
  await waitFor(()=>expect(state.calls.some(c=>c.path==='quote.saveDraft')).toBe(true));
  return JSON.parse(state.calls.find(c=>c.path==='quote.saveDraft')!.input.dataJson);
 }
@@ -142,3 +142,8 @@ it('empty rename shows an error and Escape cancels without mutation',()=>{
  expect(screen.getByText('Il nome non può essere vuoto.')).toBeTruthy();expect(rename).not.toHaveBeenCalled();
  fireEvent.keyDown(input,{key:'Escape'});expect(screen.queryByRole('textbox',{name:'Modifica nome Foratura'})).toBeNull();expect(rename).not.toHaveBeenCalled();
 });
+
+function confirmDraft(){
+  const choice=screen.queryByText("Riprenderò più tardi · Salva bozza");
+  if(choice)fireEvent.click(choice);
+}

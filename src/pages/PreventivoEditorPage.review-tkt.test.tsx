@@ -74,7 +74,7 @@ it("REVIEW-I03: sharing the real PDF must not claim an automatic email attachmen
   Object.defineProperty(URL,'createObjectURL',{configurable:true,value:vi.fn(()=>'blob:mock-pdf')});
   Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:vi.fn()});
   try {
-    fireEvent.click(await screen.findByRole('button',{name:'Prepara email (PDF da allegare)'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Prepara email (PDF da allegare)'})); confirmFinish();
     // v16: il handler è asincrono — attende che il messaggio di conferma sia presente,
     // poi verifica il testo completo di tutti gli status (intenzione del test invariata)
     await screen.findByText(/Download del PDF richiesto/);
@@ -96,7 +96,7 @@ it("REVIEW-C01: a failed PDF download must prevent opening the mail client",asyn
   const mailto=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
   Object.defineProperty(URL,'createObjectURL',{configurable:true,value:()=>{throw new Error('download bloccato');}});
   try {
-    fireEvent.click(await screen.findByRole('button',{name:'Prepara email (PDF da allegare)'}));
+    fireEvent.click(await screen.findByRole('button',{name:'Prepara email (PDF da allegare)'})); confirmFinish();
     expect((await screen.findByRole('alert')).textContent).toContain('download bloccato');
     expect(mailto).not.toHaveBeenCalled();
   } finally {mailto.mockRestore();Reflect.deleteProperty(URL,'createObjectURL');}
@@ -117,3 +117,8 @@ it("REVIEW-C02: navigating from an existing quote to new must initialize the def
   const dirty = new Event('beforeunload', {cancelable:true});window.dispatchEvent(dirty);
   expect(dirty.defaultPrevented).toBe(true);
 });
+
+function confirmFinish(){
+  const choice=screen.queryByText("Ho finito");
+  if(choice)fireEvent.click(choice);
+}

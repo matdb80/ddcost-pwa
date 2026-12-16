@@ -1,3 +1,4 @@
+import {preparationNote} from "./quote-preparation";
 import {commercialUnit} from "./quote-balance";
 import { ralPrintSwatch } from "./ral-print-swatch";
 import {
@@ -161,6 +162,7 @@ export function buildOneTimeQuotePrintHtml(
   );
   // R2 (TKT-20261119-86210002): la nota fissa sui prodotti custom esce in inglese
   // quando è spuntata l'opzione "elabora diciture preventivo in inglese".
+  const preparation=preparationNote(quote,language);
   const clientNotes = commercialNotes(quote, language);
   const companyDetails = [
     COMPANY.address.replace(/Italia$/, t.country),
@@ -226,6 +228,7 @@ ${ralPrintSummary(ral, undefined, false, language)}
 ${totalBlock}
 ${noteBlock}
 ${products.some(p => !isSeries(p)) ? `<footer class="special-legend">${specialMark} ${t.special}</footer>` : ""}
+${preparation ? `<p style="break-inside:avoid;border-top:1px solid #bbc9c6;margin-top:16px;padding-top:10px;font-size:9pt">${escapeHtml(preparation)}</p>` : ""}
 <section class="sale-conditions"><h1 class="sale-conditions-title">${SALE_CONDITIONS_TITLE}</h1><div class="sale-conditions-cols">${(["it", "en"] as const).map(lang => `<div lang="${lang}">${SALE_CONDITIONS_SECTIONS.map(s => `<h3>${escapeHtml(s[lang].title)}</h3><p>${escapeHtml(s[lang].body)}</p>`).join("")}<div class="closing">${SALE_CONDITIONS_CLOSING[lang].map(line => `<p>${escapeHtml(line)}</p>`).join("")}</div></div>`).join("")}</div></section>
 <script>window.addEventListener('load',function(){setTimeout(function(){window.print();},250);});</script>
 </body></html>`;

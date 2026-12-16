@@ -1072,6 +1072,7 @@ export default function CicloEditorPage() {
               <div key={idx} className="flex items-center gap-1">
                 <input
                   type="number"
+                  aria-label={"Lotto simulato "+(idx+1)}
                   value={lotto}
                   onChange={(e) => {
                     const val = parseInt(e.target.value) || 0;
@@ -1084,6 +1085,7 @@ export default function CicloEditorPage() {
                 />
                 {(!isReadOnly || isNew) && (model.lotti_personalizzati ?? []).length > 1 && (
                   <button
+                    aria-label={"Rimuovi lotto simulato "+(idx+1)}
                     onClick={() => {
                       const nuovi = (model.lotti_personalizzati ?? []).filter((_, i) => i !== idx);
                       setModel((prev) => ({ ...prev, lotti_personalizzati: nuovi }));

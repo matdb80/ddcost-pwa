@@ -1,3 +1,4 @@
+import ContextHelp from "./components/ContextHelp"
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { useAuth } from "@/hooks/useAuth"
 import SalesInboxPage from './pages/SalesInboxPage'
@@ -67,5 +68,5 @@ const router = createBrowserRouter([
 ]);
 
 export default function App() {
-  return <RouterProvider router={router}/>;
+  return <><RouterProvider router={router}/><ContextHelp/></>;
 }

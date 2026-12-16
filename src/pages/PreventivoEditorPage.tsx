@@ -1,3 +1,4 @@
+import {useQuotePreparation} from "@/components/QuotePreparation";
 import QuoteBalance from "@/components/QuoteBalance";
 import {groupFor, balanceGroups, commercialUnit} from "@/lib/quote-balance";
 import QuoteTreatmentChoice from "@/components/QuoteTreatmentChoice";
@@ -119,7 +120,7 @@ function QuoteCopyEditor({sourceId}:{sourceId:number}) {
     if (!valid || !source) throw new Error(query.error?.message || "Preventivo da duplicare non trovato.");
     const doc = parseIncompleteQuote(source.dataJson ?? "");
     for (const field of ["id","root_id","rootId","rev","numero_preventivo","created_at","updated_at",
-      "stato_preventivo","esito_commerciale","costi_incompleti_conferma"]) delete doc[field];
+      "stato_preventivo","tempo_preparazione","esito_commerciale","costi_incompleti_conferma"]) delete doc[field];
     doc.attachments = [];
     doc.cliente = source.client ?? doc.cliente ?? "";
     doc.riferimento_preventivo = source.reference ?? doc.riferimento_preventivo ?? "";
@@ -235,11 +236,12 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       setError("Il preventivo storico contiene dati non riconosciuti. Nessun record è stato modificato.");
     }
   }, [data, isNew]);
+  const work=useQuotePreparation(isNew||!readOnly,doc.tempo_preparazione);
   const changed=isNew
     ? JSON.stringify(doc)!==JSON.stringify(newQuoteWithClientNote())
     : Boolean(data) && JSON.stringify(doc)!==baseline;
   const hasPendingLocalInput=Boolean(newGroupIndex!==null&&newGroupName.trim())||wizardLocalDirty;
-  const unsavedChanges=(changed && (isNew || !readOnly))||hasPendingLocalInput;
+  const unsavedChanges=work.unrecorded||(changed && (isNew || !readOnly))||hasPendingLocalInput;
   const isSavedDraft=doc.stato_preventivo==="bozza";
   const blocker=useBlocker(({currentLocation,nextLocation})=>
     unsavedChanges && !allowLeaveRef.current &&
@@ -418,12 +420,14 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     try{
       const descriptionError=quoteProductDescriptionError(doc.prodotti);
       if(descriptionError)throw new Error(descriptionError);
+      const time=work.snapshot(false);
       const result=await saveDraftMutation.mutateAsync({
         sourceId:draftIdRef.current??(!isNew?numericId:undefined),
         client:String(doc.cliente??""),
         reference:String(doc.riferimento_preventivo??""),
-        dataJson:JSON.stringify({...alignSingleLabor(doc),stato_preventivo:"bozza"}),
+        dataJson:JSON.stringify({...alignSingleLabor(doc),tempo_preparazione:time,stato_preventivo:"bozza"}),
       });
+      work.recorded(time);
       draftIdRef.current=result.id;
       setDraftMessage("Bozza salvata nell'archivio preventivi, anche se incompleta.");
       // Persistence is already confirmed: a refresh error must not report a failed save.
@@ -446,26 +450,33 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       if(blocker.state==="blocked")blocker.proceed();
     }catch{/* Never leave on failed persistence. */}
   }
+  async function askDraft(){
+    if(hasPendingLocalInput)return setError("Completa o annulla il nuovo gruppo prima di salvare la bozza.");
+    const answer=await work.ask("draft");
+    if(answer==="later")await saveDraftOnly();
+    if(answer==="finish")await save("revision",true);
+  }
   async function saveDraftOnly(){
     if(hasPendingLocalInput){
       setError("Completa o annulla il nuovo gruppo prima di salvare la bozza.");
       return;
     }
     try{
+      work.pause();
       const id=await persistDraft();
       if(!isNew && id===numericId){
         // Updating an existing draft does not change route: reset the dirty
         // baseline here rather than accidentally disabling future guards.
-        const persisted={...alignSingleLabor(doc),stato_preventivo:"bozza"};
+        const persisted={...alignSingleLabor(doc),tempo_preparazione:work.snapshot(false),stato_preventivo:"bozza"};
         setDoc(persisted);
         setBaseline(JSON.stringify(persisted));
         setDirtyCalculation(true);
         void utils.quote.get.invalidate({id}).catch(()=>{});
       }else{
         allowLeaveRef.current=true;
-        navigate("/preventivi/"+id,{replace:isNew});
+        navigate("/preventivi/"+id,{replace:isNew,state:{pausePreparation:true}});
       }
-    }catch{/* Keep the document editable and error visible. */}
+    }catch{work.resume();}
   }
   const addGroup = async (index: number) => {
     setError("");
@@ -543,6 +554,12 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     setPdfWarnings([]);
     try {
       const computed = dirtyCalculation || isNew ? calculateQuote(doc) : structuredClone(doc);
+      if(isNew || !readOnly){
+        const decision=await work.ask("pdf");
+        if(decision==="later")await saveDraftOnly();
+        if(decision!=="finish")return null;
+        computed.tempo_preparazione=work.snapshot(true);
+      }
       let attachmentPages;
       if (!isNew && numericId > 0) {
         // L'indisponibilità dell'archivio allegati (es. tabella non attivata su
@@ -649,7 +666,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       setError(err instanceof Error ? err.message : "Impossibile preparare l'email con il PDF");
     }
   };
-  async function save(mode: "revision" | "overwrite" = "revision") {
+  async function save(mode: "revision" | "overwrite" = "revision",confirmed=false) {
     setError("");
     if(hasPendingLocalInput)return setError("Completa o annulla il nuovo gruppo prima di salvare il preventivo.");
     if (!doc.cliente?.trim()) return setError("Indicare il cliente");
@@ -683,7 +700,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     }
     const missingModification=quoteModificationError(doc.prodotti);
     if(missingModification)return setError(missingModification);
-    if (!isNew && !changed && !isSavedDraft) return setError("Nessuna modifica rilevata");
+    if (!isNew && !changed && !isSavedDraft && !work.unrecorded) return setError("Nessuna modifica rilevata");
     if (copyingRef.current || savingRef.current || create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving) return;
     savingRef.current = true;
     try {
@@ -692,6 +709,14 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       if(assessment.issues.length&&computed.costi_incompleti_conferma!==assessment.signature){
         if(!window.confirm("Attribuzione dei costi incompleta:\n"+assessment.issues.join("\n")+"\n\nProcedere comunque? Il preventivo resterà segnalato come incompleto nei costi."))return;
       }
+      const decision=confirmed?"finish":await work.ask("save");
+      if(decision==="later"){
+        savingRef.current=false;
+        await saveDraftOnly();
+        return;
+      }
+      if(decision!=="finish")return;
+      computed.tempo_preparazione=work.snapshot(true);
       Object.assign(computed,withCostCompleteness(computed,true));
       computed.stato_preventivo="completo";
       const json = JSON.stringify(computed);
@@ -752,6 +777,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       void utils.offer.nextNumber.invalidate().catch(()=>{});
       setRalUpgradeNotice(false);
     } catch (err) {
+      work.resume();
       setError(err instanceof Error ? err.message : "Salvataggio fallito");
     } finally {
       savingRef.current=false;
@@ -805,16 +831,16 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
   const balanceControl=<QuoteBalance doc={doc} disabled={locked||(!hasStandardProducts&&!balanceGroups(doc).length)}
     invalid={!preview} onApply={next=>{setDoc(next);setDirtyCalculation(true);setError("");}}/>;
   return <Layout mobileWizard={wizardMode}>
-    <div className={wizardMode?"w-full min-w-0":"w-full max-w-screen-2xl mx-auto space-y-5 pb-10"}>
+    <div onChangeCapture={()=>{if(!readOnly&&!work.running)work.resume();}} className={wizardMode?"w-full min-w-0":"w-full max-w-screen-2xl mx-auto space-y-5 pb-10"}>
       {blocker.state==="blocked" && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4">
           <div role="dialog" aria-modal="true" aria-labelledby="quote-leave-title"
             className="w-full max-w-lg rounded-xl bg-white p-6 shadow-2xl space-y-4">
             <h2 id="quote-leave-title" className="text-lg font-semibold text-slate-900">
-              Vuoi salvare il preventivo prima di uscire?
+              Hai finito o riprenderai il preventivo più tardi?
             </h2>
             <p className="text-sm text-slate-700">
-              Ci sono dati non salvati. Puoi conservare il preventivo come
+              Puoi salvare i dati e il tempo di preparazione come
               <strong> bozza anche se incompleto</strong> e riprenderlo dall'archivio.
             </p>
             {error && <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-800">{error}</p>}
@@ -828,6 +854,10 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
                 className="rounded-lg border border-red-200 px-4 py-2.5 text-sm font-medium text-red-700">
                 Esci senza salvare
               </button>
+              <button type="button" disabled={draftSaving||hasPendingLocalInput} onClick={()=>{blocker.reset();void save("revision",true);}}
+                className="rounded-lg border border-emerald-700 px-4 py-2.5 text-sm font-medium text-emerald-800">
+                Ho finito · Verifica e salva
+              </button>
               <button type="button" disabled={draftSaving||hasPendingLocalInput} onClick={()=>void saveDraftAndLeave()}
                 className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
                 {draftSaving?"Salvataggio...":"Salva bozza ed esci"}
@@ -838,6 +868,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       )}
       {copyingProduct&&<p role="status">Copia prodotto e assegnazione del nuovo codice in corso…</p>}
       {initialCopy && <p className="text-sm text-slate-700">Copia in modifica. Il primo salvataggio assegna un nuovo numero. Puoi caricare gli allegati necessari per questo preventivo.</p>}
+      {work.panel}
       {wizardMode&&pdfLanguageSettings}
       {ralUpgradeNotice&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">Supplementi RAL aggiornati anche per i prodotti di serie. Controlla il nuovo totale e salva il preventivo per registrare la correzione.</div>}
       {quoteCostCompleteness(doc).issues.length>0&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"><strong>Attribuzione dei costi incompleta</strong><ul>{quoteCostCompleteness(doc).issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
@@ -873,7 +904,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
           onTemporaryCode={(index, code, ral)=>{ updateProduct(index,"codice",code.code); updateProduct(index,"codice_temporaneo",code); updateProduct(index,"materiale_prodotto",({I:"ferro",X:"inox","6":"inox",B:"ottone",A:"alluminio"} as Record<string,string>)[code.material]); update("verniciatura_ral",ral,true); }}
           ralSettings={<RalSettings value={doc.verniciatura_ral??null} disabled={locked} onChange={value=>update("verniciatura_ral",value,true)} result={preview?.ral_riepilogo} standardFinish={<StandardBlackFinishGroup rows={doc.prodotti} disabled={locked} onChange={value=>update("prodotti",withStandardBlackFinish(doc.prodotti,value))}/>}/> }
           attachments={<QuoteAttachments key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/> }
-          onSave={()=>void save()} onSaveOverwrite={()=>void save("overwrite")} onSaveDraft={()=>void saveDraftOnly()}
+          onSave={()=>void save()} onSaveOverwrite={()=>void save("overwrite")} onSaveDraft={()=>void askDraft()}
           onCopy={()=>void copyQuote()} onExportPdf={exportCustomerPdf} onEmailPdf={emailCustomerPdf} onEdit={()=>setReadOnly(false)}
           onUpgrade={upgradeCosts} onDesktop={()=>chooseMobileView(false)}
         />
@@ -930,17 +961,17 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
             {locked ? <button type="button" disabled={copyingProduct} title="Modifica" className="col-span-2 flex h-9 items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={() => setReadOnly(false)}>{copyingProduct?"Copia in corso…":<><Pencil size={16}/> Modifica</>}</button>
             : <>
               <button type="button" aria-label="Ricalcola" title="Ricalcola" className="flex h-9 items-center justify-center gap-2 rounded border px-2" onClick={() => { try { setDoc(calculateQuote(doc)); setDirtyCalculation(false); setError(""); } catch(e) { setError(e instanceof Error ? e.message : "Errore ricalcolo"); } }}><Calculator size={16}/> <span className="action-caption">Ricalcola</span></button>
-              <button type="button" disabled={draftSaving || overwrite.isPending || revise.isPending || !unsavedChanges} onClick={()=>void saveDraftOnly()}
+              <button type="button" disabled={draftSaving || overwrite.isPending || revise.isPending || !unsavedChanges} onClick={()=>void askDraft()}
                 title="Salva bozza" aria-label={draftSaving?"Salvataggio...":"Salva bozza"}
                 className="flex h-9 items-center gap-1 rounded border border-emerald-600 px-2 font-medium text-emerald-700 disabled:opacity-40">
                 <FilePenLine size={16}/> <span className="save-caption">{draftSaving?"Salvataggio...":"Salva bozza"}</span>
               </button>
-              <button type="button" disabled={create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving || (!isNew && !changed && !isSavedDraft)}
+              <button type="button" disabled={create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving || (!isNew && !changed && !isSavedDraft && !work.unrecorded)}
                 title={saveLabel} aria-label={saveLabel} className="col-span-2 flex h-9 w-full items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={()=>void save()}>
                 <FilePlus2 size={16}/> <span className="save-caption">{saveLabel}</span>
               </button>
               {!isNew && !isSavedDraft && <button type="button"
-                disabled={overwrite.isPending || revise.isPending || draftSaving || !changed}
+                disabled={overwrite.isPending || revise.isPending || draftSaving || (!changed && !work.unrecorded)}
                 title="Salva e sovrascrivi versione attuale" aria-label="Salva e sovrascrivi versione attuale" className="col-span-2 flex min-h-9 items-center justify-center gap-2 rounded bg-sky-700 px-2 py-1 text-xs text-white disabled:opacity-40"
                 onClick={()=>void save("overwrite")}>
                 <Save size={16} className="shrink-0"/> <span className="save-caption">Sovrascrivi</span>

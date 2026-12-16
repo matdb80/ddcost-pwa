@@ -231,7 +231,7 @@ export default function QuoteMobileWizard(props:Props){
         className="h-5 w-5 accent-emerald-600"/>
     </div>
 
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section data-help-hint={current.hint} data-wizard-label={current.title} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className={productIndex===undefined
           ? "min-w-0 text-xs font-semibold uppercase tracking-wide text-emerald-700"
