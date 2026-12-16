@@ -17,8 +17,8 @@ head = style(teal, "white", True, 10, align="center", text_wrap=True)
 units = style("#FFF1D1", "#885014", True, 10, align="center", text_wrap=True)
 note = style("#F5F8FB", navy, False, 11, indent=1, text_wrap=True)
 hint = style("#FFFFFF", "#45617C", False, 10, indent=1)
-def field(fmt):
-    return style("#E6F1FF", blue, False, 11, num_format=fmt, border=1, border_color="white")
+def field(fmt, *, locked=False):
+    return style("#E6F1FF", blue, False, 11, num_format=fmt, border=1, border_color="white", locked=locked)
 txt, num, pct, money = [field(f) for f in ("@", "General", "0.00%", "0.000000")]
 result = style("#DCFAF0", "#065546", True, 11, num_format="0.000000", border=1, border_color="white")
 alert = style("#FCE4DA", "#9E3207", True)
@@ -29,6 +29,8 @@ materials = {"acciaio":7850,"inox304":7900,"inox316":8000,"alluminio":2700,"otto
 
 def sheet(name, kind):
     w = book.add_worksheet(name)
+    # La protezione riguarda solo il foglio. La struttura rimane libera per rinomina e copia.
+    w.protect()
     w.hide_gridlines(2)
     w.set_tab_color(teal if kind=="CICLO" else navy)
     w.set_zoom(85)
@@ -53,12 +55,13 @@ for n, (key, body) in enumerate([
     ("Ripartizione setup", "L contiene i minuti, M il lotto voce facoltativo. MAX divide il costo di setup per il maggiore tra lotto simulato e lotto voce. VOCE usa il lotto voce se positivo, altrimenti il lotto simulato."),
     ("Attrezzatura dedicata", "Scegli €/lotto, inserisci 1 in E e il costo fisso in G. Si divide sempre per il lotto simulato. Il full cost comprende le spese generali. Il prezzo minimo è il full cost diviso per (1 − margine)."),
     ("04    Importa Excel", "Salva come .xlsx e apri Cicli standard → Importa Excel. Controlla l’anteprima e seleziona i cicli da salvare. Per un codice esistente occorre autorizzare la nuova revisione. Il file da solo non modifica l’archivio."),
-    ("Integrità del modello", "Usa valori, senza formule negli input. Non spostare celle, aggiungere righe o cambiare intestazioni. Gli importi mostrano sei decimali. I calcoli usano la precisione completa. DDCost ricalcola ogni risultato.")
+    ("Integrità del modello", "Usa valori, senza formule negli input. Non spostare celle, aggiungere righe o cambiare intestazioni. Gli importi mostrano sei decimali. I calcoli usano la precisione completa. DDCost ricalcola ogni risultato."),
+    ("Protezione dei fogli", "Compila solo le celle azzurre delle schede articolo. Per incollare dati usa Incolla speciale → Valori. Le formule e le intestazioni sono protette senza password. Puoi rinominare, duplicare e riordinare le schede.")
 ], 3):
     g.set_row(n-1, 42)
     g.write("A%d"%n, key, label)
     g.merge_range("B%d:F%d"%(n,n), body, note)
-g.write("A16", "Dati da compilare", txt)
+g.write("A16", "Dati da compilare", field("@", locked=True))
 g.merge_range("B16:C16","Unità di misura", units)
 g.merge_range("D16:F16","Risultati calcolati",result)
 g.fit_to_pages(1,1)
