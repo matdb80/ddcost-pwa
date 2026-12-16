@@ -1871,3 +1871,39 @@ it("conferma l'importo dei trattamenti sulla riga grezza una volta sola a fine d
   expect(field.value).toBe("0,00");
   expect(ask).toHaveBeenCalledTimes(2);
 });
+
+it.each(["nuovo","bozza","revisione","copia","wizard"])("Annulla senza salvare · %s · conserva il lavoro se si resta ed esce senza scritture",async scenario=>{
+  const mobile=scenario==="wizard";
+  const initial=scenario==="nuovo" || mobile ? "/preventivi/new" : scenario==="copia" ? "/preventivi/new?duplica=123" : "/preventivi/123";
+  const stored={...blankQuote(),cliente:"Originale",stato_preventivo:scenario==="bozza"?"bozza":"completo"};
+  state.data={id:123,rev:2,editToken:"original",client:"Originale",dataJson:JSON.stringify(stored)};
+  window.localStorage.setItem("ddcost.quote.mobile-view",mobile?"1":"0");
+  const router=createMemoryRouter([
+    {path:"/preventivi",element:<h1>Archivio preventivi</h1>},
+    {path:"/preventivi/new",element:<Editor/>},
+    {path:"/preventivi/:id",element:<Editor/>},
+  ],{initialEntries:[initial]});
+  render(<RouterProvider router={router}/>);
+  const command={name:"Annulla senza salvare"};
+  if(scenario==="revisione"){
+    const edit=await screen.findByRole("button",{name:"Modifica"});
+    expect(screen.queryByRole("button",command)).toBeNull();
+    fireEvent.click(edit);
+  }
+  const exit=await screen.findByRole("button",command);
+  const input=(mobile?document.getElementById("wizard-input"):screen.getByLabelText("Cliente *")) as HTMLInputElement;
+  fireEvent.change(input,{target:{value:"Modifica temporanea"}});
+  fireEvent.click(exit);
+  const prompt=await screen.findByRole("alertdialog",{name:"Uscire senza salvare?"});
+  if(scenario==="bozza") expect(prompt.textContent).toContain("bozza già salvata");
+  if(scenario==="copia") expect(prompt.textContent).toContain("originale resterà invariato");
+  fireEvent.click(within(prompt).getByRole("button",{name:"Continua a modificare"}));
+  expect(input.value).toBe("Modifica temporanea");
+  expect(state.calls).toEqual([]);
+  fireEvent.click(exit);
+  fireEvent.click(await screen.findByRole("button",{name:"Esci senza salvare"}));
+  await screen.findByText("Archivio preventivi");
+  expect(router.state.historyAction).toBe("REPLACE");
+  expect(state.calls).toEqual([]);
+  expect(state.data.dataJson).toBe(JSON.stringify(stored));
+});

@@ -47,6 +47,7 @@ type Group={id:number;name:string};
 type Props={
   doc:QuoteDocument;
   balanceControl?:ReactNode;
+  discardControl?:ReactNode;
   attachments?:ReactNode;
   ralSettings?:ReactNode;
   imageControl?:(index:number)=>ReactNode;
@@ -527,13 +528,13 @@ export default function QuoteMobileWizard(props:Props){
     </div>}
 
     <nav aria-label="Navigazione guidata" className="fixed bottom-0 left-0 right-0 z-30 flex flex-col gap-2 border-t border-slate-200 bg-white/95 px-3 py-3 shadow-[0_-5px_24px_rgba(15,23,42,.1)] backdrop-blur">
-      {!locked && current.id==="riepilogo" && <div className="mx-auto flex w-full max-w-xl gap-2">
-        <button type="button" onClick={addAnotherProduct}
+      {!locked && <div className="mx-auto flex w-full max-w-xl gap-2">
+        {props.discardControl}
+        {current.id==="riepilogo" && <button type="button" onClick={addAnotherProduct}
           aria-label="Aggiungi prodotto" title="Aggiungi prodotto"
           className={actionClass+" min-w-0 flex-1 border border-emerald-700 px-2 text-xs leading-tight text-emerald-800"}>
           <Plus className="shrink-0" size={17}/> Aggiungi prodotto
-        </button>
-
+        </button>}
       </div>}
       <div className="mx-auto flex w-full max-w-xl gap-2">
         <button type="button" onClick={previous} disabled={activeIndex===0}

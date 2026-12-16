@@ -27,7 +27,9 @@ import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react
 import Layout from "@/components/Layout";
 import FormulaTooltip from "@/components/FormulaTooltip";
 import { trpc } from "@/providers/trpc";
-import { ArrowLeft, Plus, Save, Trash2, Calculator, Pencil, Copy, FileText, Mail, FilePlus2, FilePenLine, EyeOff } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Undo2, ArrowLeft, Plus, Save, Trash2, Calculator, Pencil, Copy, FileText, Mail, FilePlus2, FilePenLine, EyeOff } from "lucide-react";
 import QuoteProductOrder from "@/components/QuoteProductOrder";
 import { formatQuoteForCopy } from "@/lib/quote-copy";
 import { CUSTOM_PRODUCTS_NOTE } from "@/lib/quote-print-language";
@@ -183,6 +185,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   const draftIdRef=useRef<number|null>(null);
   const allowLeaveRef=useRef(false);
   const [draftSaving,setDraftSaving]=useState(false);
+  const [attachmentBusy,setAttachmentBusy]=useState(false);
   const [copyingProduct,setCopyingProduct]=useState(false);
   const copyingRef=useRef(false);
   const copyRequest=useRef<{sourceCode:string;currentCode:string;requestKey:string}|null>(null);
@@ -823,6 +826,40 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   if (!isNew && isLoading) return <Layout><p>Caricamento preventivo...</p></Layout>;
   if (!isNew && !data) return <Layout><p>Preventivo non trovato.</p><Link to="/preventivi">Torna all'elenco</Link></Layout>;
   const locked = (readOnly && !isNew) || copyingProduct;
+  const busy = pdfBusy || copyingProduct || draftSaving || create.isPending || revise.isPending ||
+    overwrite.isPending || finalizeDraftMutation.isPending || attachmentBusy;
+  const discardControl = !locked && <AlertDialog>
+    <AlertDialogTrigger asChild>
+      <button type="button" disabled={busy} title="Annulla senza salvare" aria-label="Annulla senza salvare"
+        className={"inline-flex items-center justify-center gap-1 border border-red-300 bg-white px-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40 "+
+          (wizardMode ? "min-h-11 min-w-0 flex-1 rounded-xl" : "quote-discard h-9 shrink-0 rounded")}>
+        <Undo2 size={16} className="shrink-0"/><span>Annulla<span className="quote-discard-detail"> senza salvare</span></span>
+      </button>
+    </AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Uscire senza salvare?</AlertDialogTitle>
+        <AlertDialogDescription>
+          Perderai le modifiche e il tempo di preparazione non ancora salvati.{" "}
+          {draftIdRef.current!==null
+            ? "La bozza già salvata resterà in archivio con i suoi allegati."
+            : isNew
+              ? (initialCopy ? "La copia verrà scartata. Il preventivo originale resterà invariato." : "Non verrà creato alcun preventivo.")
+              : "La versione salvata e gli allegati già archiviati resteranno disponibili."}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>Continua a modificare</AlertDialogCancel>
+        <AlertDialogAction disabled={busy} className="bg-red-700 text-white hover:bg-red-800" onClick={()=>{
+          if (busy || savingRef.current || copyingRef.current) return;
+          // This explicit discard is already confirmed. Keep the usual
+          // save/draft prompt for all other navigation, including Back.
+          allowLeaveRef.current=true;
+          navigate("/preventivi",{replace:true});
+        }}>Esci senza salvare</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
   const imageControl = (index:number) => <QuoteProductImage index={index} images={images} imageKey={doc.prodotti[index]?.immagine_prodotto}
     locked={locked || draftSaving || create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending} onChange={key=>{
       if(!work.running)work.resume();
@@ -916,12 +953,12 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
       {ralUpgradeNotice&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">Supplementi RAL aggiornati anche per i prodotti di serie. Controlla il nuovo totale e salva il preventivo per registrare la correzione.</div>}
       {!(readOnly && oldAllocation) && quoteCostCompleteness(doc).issues.length>0&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"><strong>Attribuzione dei costi incompleta</strong><ul>{quoteCostCompleteness(doc).issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
       {wizardMode ? (
-        <QuoteMobileWizard imageControl={imageControl} balanceControl={balanceControl}
+        <QuoteMobileWizard discardControl={discardControl} imageControl={imageControl} balanceControl={balanceControl}
           doc={doc} preview={preview} locked={locked} isNew={isNew}
           numericId={numericId} isSavedDraft={isSavedDraft}
           groups={groupsQuery.data??[]} loadingGroups={groupsQuery.isLoading}
           error={error} draftMessage={draftMessage} copyMessage={copyMessage} pdfWarnings={pdfWarnings}
-          busy={pdfBusy||copyingProduct||draftSaving||create.isPending||revise.isPending||overwrite.isPending||finalizeDraftMutation.isPending}
+          busy={busy}
           unsavedChanges={unsavedChanges||ralUpgradeNotice}
           onUnsavedLocalChange={setWizardLocalDirty}
           hideDocumentTotalInPdf={hideDocumentTotalInPdf}
@@ -946,7 +983,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
           }}
           onTemporaryCode={(index, code, ral)=>{ updateProduct(index,"codice",code.code); updateProduct(index,"codice_temporaneo",code); updateProduct(index,"materiale_prodotto",({I:"ferro",X:"inox","6":"inox",B:"ottone",A:"alluminio"} as Record<string,string>)[code.material]); update("verniciatura_ral",ral,true); }}
           ralSettings={<RalSettings value={doc.verniciatura_ral??null} disabled={locked} onChange={value=>update("verniciatura_ral",value,true)} result={preview?.ral_riepilogo} standardFinish={<StandardBlackFinishGroup rows={doc.prodotti} disabled={locked} onChange={value=>update("prodotti",withStandardBlackFinish(doc.prodotti,value))}/>}/> }
-          attachments={<QuoteAttachments key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/> }
+          attachments={<QuoteAttachments onBusyChange={setAttachmentBusy} key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/> }
           onSave={()=>void save()} onSaveOverwrite={()=>void save("overwrite")} onSaveDraft={()=>void askDraft()}
           onCopy={()=>void copyQuote()} onExportPdf={exportCustomerPdf} onEmailPdf={emailCustomerPdf} onEdit={beginEdit}
           onUpgrade={upgradeCosts} onDesktop={()=>chooseMobileView(false)}
@@ -977,7 +1014,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
               aria-label="Aggiungi prodotto" title="Aggiungi prodotto">
               <Plus size={16}/> <span className="action-caption primary-caption">Aggiungi prodotto</span>
             </button>}
-            <QuoteAttachments noticeArea={noticeArea} key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/>
+            <QuoteAttachments onBusyChange={setAttachmentBusy} noticeArea={noticeArea} key={id??"new"} quoteId={isNew?null:numericId} ensureQuoteId={persistDraft} disabled={draftSaving}/>
             <button type="button" onClick={copyQuote} title="Copia per email / documento" aria-label="Copia per email / documento"
               className="border border-emerald-600 text-emerald-700 rounded flex gap-2">
               <Copy size={16}/> <span className="action-caption">Copia</span>
@@ -1022,6 +1059,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
             </>}
           </div>
           </div>
+          {discardControl}
           <QuoteTotal value={preview?.totale_finale ?? preview?.totale}/>
         </div>
       </div>

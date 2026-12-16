@@ -5,7 +5,7 @@ import { trpc } from "@/providers/trpc";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { MAX_QUOTE_FILE_BYTES } from "@/lib/quote-attachments";
 
-type Props = { noticeArea?: HTMLElement | null; quoteId: number | null; ensureQuoteId: () => Promise<number>; disabled?: boolean };
+type Props = { onBusyChange?: (busy:boolean)=>void; noticeArea?: HTMLElement | null; quoteId: number | null; ensureQuoteId: () => Promise<number>; disabled?: boolean };
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -14,12 +14,16 @@ function readFile(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
-export default function QuoteAttachments({ noticeArea, quoteId, ensureQuoteId, disabled = false }: Props) {
+export default function QuoteAttachments({ onBusyChange, noticeArea, quoteId, ensureQuoteId, disabled = false }: Props) {
   const [open, setOpen] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [persistedId, setPersistedId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [zoom, setZoom] = useState(100);

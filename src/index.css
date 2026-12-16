@@ -125,13 +125,20 @@
   .quote-header-fields { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .quote-header-fields > label:first-child { grid-column: auto; }
   .quote-header-fields > label > span { font-size: .8rem; line-height: 1rem; overflow-wrap: anywhere; }
+  @container quote-header (max-width: 63rem) {
+    .quote-discard .quote-discard-detail { display: none; }
+  }
+  @container quote-header (max-width: 105rem) {
+    .quote-header-tools .quote-attachments .action-caption,
+    .quote-header-tools > label .action-caption { display: none; }
+  }
   @container quote-header (max-width: 90rem) {
     .quote-header-tools .action-caption { display: none; }
   }
-  @container quote-header (min-width: 69rem) {
+  @container quote-header (min-width: 83rem) {
     .quote-header-tools .primary-caption { display: inline; }
   }
-  @container quote-header (max-width: 54rem) {
+  @container quote-header (max-width: 58rem) {
     .quote-header-tools .save-caption { display: none; }
   }
   @container quote-header (max-width: 35rem) {
