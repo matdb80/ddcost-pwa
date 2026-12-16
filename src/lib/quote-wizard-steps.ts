@@ -1,3 +1,4 @@
+import {isNaturalTemporaryCode} from "./ral-pricing";
 import {groupFor} from "./quote-balance";
 import {singleLaborRow} from "./quote-labor-editor";
 import {quoteOttoneError} from "./quote-ottone";
@@ -115,7 +116,9 @@ export function buildQuoteWizardSteps(doc:QuoteDocument,advanced=false):QuoteWiz
         "p:"+i+":trattamenti_cad",
         "Costo trattamento — prodotto "+(i+1)+" (€/pz)",
         "Trattamenti dell'offerta",
-        (product.descrizione?product.descrizione+". ":"")+"Inserisci il costo per pezzo di questo prodotto; usa 0 se non richiede trattamenti.",
+        (product.descrizione?product.descrizione+". ":"")+(isNaturalTemporaryCode(product.codice)
+          ? "Se per questo prodotto non sono previsti altri trattamenti puoi lasciare il costo a zero."
+          : "Inserisci il costo per pezzo di questo prodotto. Un costo nullo verrà segnalato al salvataggio."),
         {field:"trattamenti_cad",index:i,kind:"number",numeric:"euro"},
       )));
     }

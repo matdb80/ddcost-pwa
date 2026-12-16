@@ -263,7 +263,10 @@ export default function QuoteMobileWizard(props:Props){
 
       <h1 className="mt-6 text-xl font-bold leading-tight">{current.title}</h1>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">{current.hint}</p>
-      {product && isNaturalTemporaryCode(product.codice) && <p className="mt-3 text-sm text-slate-600">Grezzo/naturale · senza verniciatura</p>}
+      {product && isNaturalTemporaryCode(product.codice) && <p className="mt-3 text-sm text-slate-600">
+        <span>Grezzo/naturale · senza verniciatura</span>
+        {field==="trattamenti_cad" && <span className="block font-medium text-emerald-800">Trattamenti facoltativi</span>}
+      </p>}
       {productIndex!==undefined && (field==="codice" || field==="descrizione") && <div className="flex flex-wrap items-center gap-2">
         {props.imageControl?.(productIndex)}
         {!isFixedPrice(product) && props.onTemporaryCode && <TemporaryProductCode disabled={locked} ral={doc.verniciatura_ral??null} onApply={(code,ral)=>props.onTemporaryCode!(productIndex,code,ral)}/>}

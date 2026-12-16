@@ -596,7 +596,7 @@ describe("immagini dei prodotti del preventivo",()=>{
     await expect(caller().create(create)).rejects.toThrow(/mancante/);
     await expect(caller().create({...create,productImages:["AAAA"]})).rejects.toThrow(/non valida/);
     store.failInsert="quote_attachments";
-    await expect(caller().create({...create,productImages:[jpeg]})).rejects.toThrow("Insert failed");
+    await expect(caller().create({...create,productImages:[jpeg]})).rejects.toThrow(/Preventivo non salvato/);
     expect(store.quotes).toHaveLength(0);
     expect(store.counter).toBe(0);
     expect(store.images).toHaveLength(0);

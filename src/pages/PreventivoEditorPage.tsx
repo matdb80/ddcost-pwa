@@ -1247,7 +1247,13 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
               <QuoteInoxChoice product={p} disabled={locked} onChange={value=>updateProduct(index,"inox_aisi",value)}/>
             </div>
           </div>
-          {isNaturalTemporaryCode(p.codice) && <p className="text-xs text-slate-600">Grezzo/naturale · senza verniciatura</p>}
+          {isNaturalTemporaryCode(p.codice) && <p className="text-xs text-slate-600">
+            <span>Grezzo/naturale · senza verniciatura</span>
+            {(legacyCostModel || sharedTreatmentMode==="per_prodotto") &&
+              <span className="ml-2 font-medium text-emerald-800">Trattamenti facoltativi</span>}
+            {!legacyCostModel && sharedTreatmentMode==="globale" && Number(doc.trattamenti_totale_euro)>0 &&
+              <span className="ml-2 font-medium text-amber-800">La quota comune si applica anche a questo prodotto.</span>}
+          </p>}
           {!doc.verniciatura_ral && !isNaturalTemporaryCode(p.codice) && <StandardBlackFinish value={p.nero_standard_goffrato} disabled={locked}
             onChange={value=>updateProduct(index,"nero_standard_goffrato",value)}/>}
           <QuoteModificationObjectFields value={p.oggetto_modifica} disabled={locked}

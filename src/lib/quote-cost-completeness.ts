@@ -1,3 +1,4 @@
+import { isNaturalTemporaryCode } from "./ral-pricing";
 import { isFixedPrice } from "./quote-series";
 import { calculateQuoteMaterial } from "./quote-material-weight";
 type Doc = Record<string, any>;
@@ -31,7 +32,12 @@ export function quoteCostCompleteness(doc: Doc) {
       shared && doc.trattamenti_modalita === "globale"
         ? doc.trattamenti_totale_euro
         : p.trattamenti_cad;
-    if (!included && !positive(treatment)) missing.push("trattamenti");
+    // The same SKU rule drives the finish label, editor and persisted checks.
+    // A natural finish permits zero, but never cancels an explicit charge.
+    const emptyOrZero = treatment == null || treatment === 0 ||
+      (typeof treatment === "string" && /^(?:0+(?:\.0+)?)?$/.test(treatment.trim()));
+    const naturalZero = !included && emptyOrZero && isNaturalTemporaryCode(p.codice);
+    if (!included && !naturalZero && !positive(treatment)) missing.push("trattamenti");
     if (missing.length)
       issues.push(`Prodotto ${index + 1}: ${missing.join(", ")}`);
     return [
@@ -40,7 +46,7 @@ export function quoteCostCompleteness(doc: Doc) {
       material,
       hours,
       p.costo_lavoro,
-      included ? "ore_lavoro" : treatment,
+      included ? "ore_lavoro" : naturalZero ? "grezzo" : treatment,
     ];
   });
   return {

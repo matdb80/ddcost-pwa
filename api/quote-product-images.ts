@@ -35,7 +35,13 @@ export async function saveProductImages(tx: Pick<ReturnType<typeof getDb>,"selec
     if (stored.has(file.sha256)) continue;
     total += file.sizeBytes;
     if (total > MAX_QUOTE_ATTACHMENT_TOTAL) throw new Error("Limite immagini prodotto di 50 MB per preventivo raggiunto.");
-    await tx.insert(quoteAttachments).values({ ...file, rootId, userId });
+    try {
+      await tx.insert(quoteAttachments).values({ ...file, rootId, userId });
+    } catch {
+      // Drizzle's error message embeds the full JPEG. Roll back without
+      // returning the image, SQL or identifying values in the error response.
+      throw new Error("Impossibile archiviare l’immagine prodotto. Preventivo non salvato. Mantieni aperta la pagina e riprova.");
+    }
     stored.add(file.sha256);
   }
   for (const key of keys) if (!stored.has(key)) throw new Error("Immagine prodotto mancante. Ricarica l’immagine prima di salvare.");
