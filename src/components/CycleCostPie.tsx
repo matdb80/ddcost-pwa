@@ -37,7 +37,7 @@ export default function CycleCostPie({cycle}: {cycle: CicloEditorModel}) {
   const slices=entries.filter(x=>x.value>0);
   return (
     <div className="mt-5 border-t border-slate-200 pt-4">
-      <h3 className="text-sm font-semibold text-slate-800">Ripartizione percentuale dei costi</h3>
+      <h3 className="text-sm font-semibold text-slate-800">Ripartizione percentuale dei costi<FormulaTooltip label="Quota percentuale per categoria" formula={CALCULATION_FORMULAS.cycle.costPieShare}/></h3>
       <p className="mt-1 text-xs text-slate-500">
         Percentuali sui soli costi delle tre categorie richieste, esclusa ogni spesa
         di attrezzatura dedicata. Gli altri costi sono mostrati separatamente.
@@ -70,10 +70,10 @@ export default function CycleCostPie({cycle}: {cycle: CicloEditorModel}) {
               <div key={x.name} className="flex gap-2 items-center justify-between text-xs">
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="h-3 w-3 shrink-0 rounded-sm" style={{backgroundColor:x.color}}/>
-                  <span>{x.name}<FormulaTooltip label={`Quota di ${x.name}`} formula={CALCULATION_FORMULAS.cycle.costPieShare}/></span>
+                  <span>{x.name}</span>
                 </span>
                 <span className="font-medium whitespace-nowrap tabular-nums">
-                  {pct(100*x.value/costs.totaleClassificato)}% · € {eur(x.value)}<FormulaTooltip label={`Importo e percentuale ${x.name}`} formula={CALCULATION_FORMULAS.cycle.costPieShare}/>
+                  {pct(100*x.value/costs.totaleClassificato)}% · € {eur(x.value)}
                 </span>
               </div>
             ))}

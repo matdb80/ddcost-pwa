@@ -46,12 +46,12 @@ export default function CostReductionBreakdown({
           </p>
           <p className="mt-1">
             Al prezzo di mercato di € {money(target.marketPrice)}, occorre ridurre
-            il costo industriale complessivo di <strong>€ {money(target.directSavings)} per pezzo<FormulaTooltip label="Risparmio diretto richiesto per pezzo" formula={CALCULATION_FORMULAS.cycle.costReductionTarget}/></strong>
+            il costo industriale complessivo di <strong>€ {money(target.directSavings)} per pezzo</strong>
             (−{percentage(target.overallReductionPercent)}<FormulaTooltip label="Riduzione percentuale complessiva" formula={CALCULATION_FORMULAS.cycle.costReductionPercent}/>).
           </p>
           <p className="mt-1 text-xs text-amber-900">
             Con il ricarico delle spese generali invariato al {percentage(cycle.ricarico_spese*100)},
-            il nuovo costo industriale obiettivo è € {money(target.targetDirectCost)}<FormulaTooltip label="Costo industriale obiettivo per pezzo" formula={CALCULATION_FORMULAS.cycle.costReductionTarget}/>.
+            il nuovo costo industriale obiettivo è € {money(target.targetDirectCost)}.
           </p>
           <p className="mt-2 text-xs">
             <strong>Premi l'occhio vicino a una categoria:</strong> vedrai quanto dovrebbe diminuire
@@ -70,7 +70,7 @@ export default function CostReductionBreakdown({
               <div className="flex justify-between items-center gap-2">
                 <span className="text-slate-500 min-w-0">{cat}</span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono tabular-nums">{money(val)}<FormulaTooltip label={`Valore categoria ${cat}`} formula={cycleCategoryFormula(cat)}/></span>
+                  <span className="font-mono tabular-nums">{money(val)}{val!==0 && <FormulaTooltip label={`Valore categoria ${cat}`} formula={cycleCategoryFormula(cat)}/>}</span>
                   {alternative && (
                     <button type="button"
                       aria-label={(isShown?"Nascondi":"Vedi")+" % riduzione necessaria per "+cat}

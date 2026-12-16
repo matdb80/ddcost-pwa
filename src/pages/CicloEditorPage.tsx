@@ -1131,10 +1131,10 @@ export default function CicloEditorPage() {
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
                   <th className="text-left px-3 py-2 font-medium text-slate-600">Lotto</th>
-                  <th className="text-right px-3 py-2 font-medium text-slate-600">Costo industriale standard</th>
-                  <th className="text-right px-3 py-2 font-medium text-slate-600">Full Cost</th>
-                  <th className="text-right px-3 py-2 font-medium text-slate-600">Prezzo Min</th>
-                  <th className="text-right px-3 py-2 font-medium text-slate-600">Attrezz. pz</th>
+                  <th className="text-right px-3 py-2 font-medium text-slate-600">Costo industriale standard<FormulaTooltip label="Costo industriale standard per lotto" formula={CALCULATION_FORMULAS.cycle.standardCost}/></th>
+                  <th className="text-right px-3 py-2 font-medium text-slate-600">Full Cost<FormulaTooltip label="Full cost per lotto" formula={CALCULATION_FORMULAS.cycle.fullCost}/></th>
+                  <th className="text-right px-3 py-2 font-medium text-slate-600">Prezzo Min<FormulaTooltip label="Prezzo minimo per lotto" formula={CALCULATION_FORMULAS.cycle.minimumPrice}/></th>
+                  <th className="text-right px-3 py-2 font-medium text-slate-600">Attrezz. pz<FormulaTooltip label="Quota attrezzaggio per pezzo" formula={CALCULATION_FORMULAS.cycle.setupPerPiece}/></th>
                 </tr>
               </thead>
               <tbody>
@@ -1142,12 +1142,12 @@ export default function CicloEditorPage() {
                   <Fragment key={i}>
                     <tr className="border-b border-slate-100">
                       <td className="px-3 py-2">{s.lotto}</td>
-                      <td className="px-3 py-2 text-right font-mono">{formatMoney(s.costo_standard)}<FormulaTooltip label={`Costo industriale standard per lotto ${s.lotto}`} formula={CALCULATION_FORMULAS.cycle.standardCost}/></td>
-                      <td className="px-3 py-2 text-right font-mono">{formatMoney(s.full_cost)}<FormulaTooltip label={`Full cost per lotto ${s.lotto}`} formula={CALCULATION_FORMULAS.cycle.fullCost}/></td>
-                      <td className="px-3 py-2 text-right font-mono">{formatMoney(s.prezzo_minimo)}<FormulaTooltip label={`Prezzo minimo per lotto ${s.lotto}`} formula={CALCULATION_FORMULAS.cycle.minimumPrice}/></td>
+                      <td className="px-3 py-2 text-right font-mono">{formatMoney(s.costo_standard)}</td>
+                      <td className="px-3 py-2 text-right font-mono">{formatMoney(s.full_cost)}</td>
+                      <td className="px-3 py-2 text-right font-mono">{formatMoney(s.prezzo_minimo)}</td>
                       <td className="px-3 py-2 text-right font-mono">
                         <div className="flex flex-col items-end gap-1">
-                          <span>{formatMoney(s.attrezzaggio_pz)}<FormulaTooltip label={`Quota attrezzaggio per pezzo al lotto ${s.lotto}`} formula={CALCULATION_FORMULAS.cycle.setupPerPiece}/></span>
+                          <span>{formatMoney(s.attrezzaggio_pz)}</span>
                           {hasSetupRowsWithReferenceLot && cycleSetupMode(model) !== "row" && (
                             <button
                               type="button"

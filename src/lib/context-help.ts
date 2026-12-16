@@ -149,6 +149,19 @@ const technical:Entry[]=[
   [/gravità|priorità/, "Indica l’impatto del problema sul lavoro. Una funzione che blocca il salvataggio richiede maggiore priorità di un difetto grafico."],
   [/trasporto|pagamento/, "Riporta le condizioni concordate con il cliente. Verifica che siano aggiornate prima di condividere il documento."],
 ];
+// Keep field guidance for technical and pricing decisions, never for a generic control.
+const fieldTopics = [
+  /ore.*lavor|lavor.*ore|ore totali|ore attribuite|attrezzagg|setup|progettazione|trattament|confezionamento|produttivit|pezzi.*min|pz\/min|inefficienza/,
+  /costo.*(ora|€\/h|lavoro)|tariffa|€\/min|spese gen|ricarico|margine|prezzo manuale|netto manuale|prezzo.*mercato|sconto|forfait/,
+  /metodo di riequilibrio|incremento|prezzo fissato|totale diverso|totale personalizzato|attribuisci la differenza/,
+  /peso|geometria|costo.*materiale|materia prima|numero componenti|^nr\.?$|tipo voce|tipo di costo|^categoria|^lotto (default|voce)|^lotto \(pezzi\)|^quantità( lotto.*)?$/,
+  /tipo di bandella|posizione occhio|diametro|ø|sormonto|spalla|punta|fori vite|collo.*mm|lunghezza.*mm|larghezza.*mm|spessore.*mm/,
+];
+export function hasFieldHelp(title:string) {
+  const key=title.toLocaleLowerCase("it");
+  return fieldTopics.some(pattern=>pattern.test(key));
+}
+
 const modules:Record<string,string>={
   cicli:"i cicli di produzione",offerte:"le offerte commerciali",preventivi:"i preventivi una tantum",
   "bandelle-t":"le bandelle a T","bandelle-veneta":"le bandelle alla veneta",

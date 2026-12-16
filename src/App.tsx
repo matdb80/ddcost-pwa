@@ -19,7 +19,7 @@ import OffertaEditorPage from "./pages/OffertaEditorPage"
 import ImportaStorico from "./pages/ImportaStorico"
 import FeedbackAdminPage from "./pages/FeedbackAdminPage"
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function ProtectedRoute({ children, workForm = false }: { children: React.ReactNode; workForm?: boolean }) {
   const { user, isLoading } = useAuth({ redirectOnUnauthenticated: false });
 
   if (isLoading) {
@@ -37,7 +37,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   if(user.commercialOnly && !/^\/commerciale(?:\/\d+)?$/.test(window.location.pathname))return <Navigate to="/commerciale" replace/>;
   if(window.location.pathname==="/commerciale/accessi" && user.role!=="admin")return <Navigate to="/commerciale" replace/>;
-  return <>{children}</>;
+  return workForm ? <ContextHelp>{children}</ContextHelp> : <>{children}</>;
 }
 
 // A data router allows robust navigation blocking for unsaved quote drafts,
@@ -50,23 +50,23 @@ const router = createBrowserRouter([
   {path:"/login", element:<Login />},
   {path:"/cicli", element:<ProtectedRoute><CicliPage /></ProtectedRoute>},
   {path:"/cicli/import-excel", element:<ProtectedRoute><CycleExcelImportWizardPage /></ProtectedRoute>},
-  {path:"/cicli/new", element:<ProtectedRoute><CicloEditorPage /></ProtectedRoute>},
-  {path:"/cicli/:id", element:<ProtectedRoute><CicloEditorPage /></ProtectedRoute>},
-  {path:"/bandelle-t", element:<ProtectedRoute><BandelleTPage /></ProtectedRoute>},
+  {path:"/cicli/new", element:<ProtectedRoute workForm><CicloEditorPage /></ProtectedRoute>},
+  {path:"/cicli/:id", element:<ProtectedRoute workForm><CicloEditorPage /></ProtectedRoute>},
+  {path:"/bandelle-t", element:<ProtectedRoute workForm><BandelleTPage /></ProtectedRoute>},
   {path:"/bandelle-t/listini", element:<ProtectedRoute><BandellePriceListsPage family="t" /></ProtectedRoute>},
-  {path:"/bandelle-veneta", element:<ProtectedRoute><BandelleVenetaPage /></ProtectedRoute>},
+  {path:"/bandelle-veneta", element:<ProtectedRoute workForm><BandelleVenetaPage /></ProtectedRoute>},
   {path:"/bandelle-veneta/listini", element:<ProtectedRoute><BandellePriceListsPage /></ProtectedRoute>},
   {path:"/preventivi", element:<ProtectedRoute><PreventiviPage /></ProtectedRoute>},
-  {path:"/preventivi/new", element:<ProtectedRoute><PreventivoEditorPage /></ProtectedRoute>},
-  {path:"/preventivi/:id", element:<ProtectedRoute><PreventivoEditorPage /></ProtectedRoute>},
+  {path:"/preventivi/new", element:<ProtectedRoute workForm><PreventivoEditorPage /></ProtectedRoute>},
+  {path:"/preventivi/:id", element:<ProtectedRoute workForm><PreventivoEditorPage /></ProtectedRoute>},
   {path:"/offerte", element:<ProtectedRoute><OffertePage /></ProtectedRoute>},
-  {path:"/offerte/new", element:<ProtectedRoute><OffertaEditorPage /></ProtectedRoute>},
-  {path:"/offerte/:id", element:<ProtectedRoute><OffertaEditorPage /></ProtectedRoute>},
+  {path:"/offerte/new", element:<ProtectedRoute workForm><OffertaEditorPage /></ProtectedRoute>},
+  {path:"/offerte/:id", element:<ProtectedRoute workForm><OffertaEditorPage /></ProtectedRoute>},
   {path:"/importa-storico", element:<ProtectedRoute><ImportaStorico /></ProtectedRoute>},
   {path:"/segnalazioni", element:<ProtectedRoute><FeedbackAdminPage /></ProtectedRoute>},
   {path:"*", element:<NotFound />},
 ]);
 
 export default function App() {
-  return <><RouterProvider router={router}/><ContextHelp/></>;
+  return <RouterProvider router={router}/>;
 }

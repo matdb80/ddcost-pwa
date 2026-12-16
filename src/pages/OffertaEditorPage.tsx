@@ -648,14 +648,14 @@ export default function OffertaEditorPage() {
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full min-w-[1040px] text-sm">
                 <thead className="bg-slate-50"><tr>
-                  <th className="p-2 text-left">Lotto</th><th className="p-2 text-right">Costo industriale standard €/pz</th>
-                  <th className="p-2 text-right">Costi fissi €/pz</th>
-                  <th className="p-2 text-right">Spese generali €/pz</th>
-                  <th className="p-2 text-right">FULL COST €/pz</th>
+                  <th className="p-2 text-left">Lotto</th><th className="p-2 text-right">Costo industriale standard €/pz<FormulaTooltip label="Costo industriale standard per lotto" formula={CALCULATION_FORMULAS.cycle.standardCost}/></th>
+                  <th className="p-2 text-right">Costi fissi €/pz<FormulaTooltip label="Costi fissi per pezzo" formula={CALCULATION_FORMULAS.commercialOffer.fixedCostPerPiece}/></th>
+                  <th className="p-2 text-right">Spese generali €/pz<FormulaTooltip label="Spese generali per pezzo" formula={CALCULATION_FORMULAS.commercialOffer.overheadPerPiece}/></th>
+                  <th className="p-2 text-right">FULL COST €/pz<FormulaTooltip label="Costo pieno per pezzo" formula={CALCULATION_FORMULAS.commercialOffer.fullCost}/></th>
                   <th className="p-2 text-right">Prezzo di listino €/pz</th>
-                  <th className="p-2 text-right">Prezzo netto finale €/pz</th>
-                  <th className="p-2 text-right">Margine netto effettivo</th>
-                  <th className="p-2 text-right">Totale lotto</th>
+                  <th className="p-2 text-right">Prezzo netto finale €/pz<FormulaTooltip label="Prezzo netto finale per lotto" formula={CALCULATION_FORMULAS.commercialOffer.finalNetPrice}/></th>
+                  <th className="p-2 text-right">Margine netto effettivo<FormulaTooltip label="Margine netto effettivo per lotto" formula={CALCULATION_FORMULAS.commercialOffer.actualMargin}/></th>
+                  <th className="p-2 text-right">Totale lotto<FormulaTooltip label="Totale lotto" formula={CALCULATION_FORMULAS.commercialOffer.lotTotal}/></th>
                   {!locked && <th className="p-2 text-center">In offerta</th>}
                 </tr></thead>
                 <tbody>{lots.map((lot) => {
@@ -667,17 +667,17 @@ export default function OffertaEditorPage() {
                     !simulationsForOfferRow(row).some((simulation) => Number(simulation.lotto) === lot);
                   return <tr key={lot} className={selectedLots.includes(lot) ? "border-t bg-emerald-50" : "border-t"}>
                     <td className="p-2 font-medium">{lot.toLocaleString("it-IT")} pz</td>
-                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.simulation.costo_standard)}<FormulaTooltip label={`Costo industriale standard per lotto ${lot}`} formula={CALCULATION_FORMULAS.cycle.standardCost}/></td>
-                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.fixedCostPerPiece)}<FormulaTooltip label={`Costi fissi per pezzo al lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.fixedCostPerPiece}/></td>
-                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.overheadPerPiece)}<FormulaTooltip label={`Spese generali per pezzo al lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.overheadPerPiece}/></td>
-                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.fullCost)}<FormulaTooltip label={`Costo pieno per pezzo al lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.fullCost}/></td>
+                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.simulation.costo_standard)}</td>
+                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.fixedCostPerPiece)}</td>
+                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.overheadPerPiece)}</td>
+                    <td className="p-2 text-right tabular-nums">€ {money(simulationPrice?.fullCost)}</td>
                     <td className="p-2 text-right"><input aria-label={`Prezzo di listino per lotto ${lot}`} disabled={locked} type="number" min="0" step="0.01" className="w-28 rounded border p-1.5 text-right disabled:bg-slate-100" value={lotTerms.listino ?? ""} onChange={(event) => editLotListino(index, lot, event.target.value === "" ? "" : Number(event.target.value))}/></td>
                     <td className="p-2 text-right tabular-nums">
-                      <input aria-label={`Prezzo netto finale per lotto ${lot}`} disabled={locked} type="text" inputMode="decimal" className="w-28 rounded border p-1.5 text-right font-semibold disabled:bg-slate-100" value={manualNet == null ? (simulationPrice ? money(simulationPrice.calculatedNetPrice) : "") : String(manualNet)} onChange={(event) => editLotNetPrice(index, lot, event.target.value)}/><FormulaTooltip label={`Prezzo netto finale per lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.finalNetPrice}/>
+                      <input aria-label={`Prezzo netto finale per lotto ${lot}`} disabled={locked} type="text" inputMode="decimal" className="w-28 rounded border p-1.5 text-right font-semibold disabled:bg-slate-100" value={manualNet == null ? (simulationPrice ? money(simulationPrice.calculatedNetPrice) : "") : String(manualNet)} onChange={(event) => editLotNetPrice(index, lot, event.target.value)}/>
                       {simulationPrice?.manualNetPrice != null && <div className="mt-1 text-xs text-slate-500">Calcolato: <del>€ {money(simulationPrice.calculatedNetPrice)}</del>{!locked && <button type="button" className="ml-1 text-emerald-800 underline" onClick={() => editLotNetPrice(index, lot, "")}>Ripristina</button>}</div>}
                     </td>
-                    <td className="p-2 text-right tabular-nums">{simulationPrice ? `${money(simulationPrice.actualMarginPercent)}%` : "—"}<FormulaTooltip label={`Margine netto effettivo per lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.actualMargin}/></td>
-                    <td className="p-2 text-right tabular-nums">€ {money((simulationPrice?.netPrice ?? 0) * lot)}<FormulaTooltip label={`Totale del lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.lotTotal}/></td>
+                    <td className="p-2 text-right tabular-nums">{simulationPrice ? `${money(simulationPrice.actualMarginPercent)}%` : "—"}</td>
+                    <td className="p-2 text-right tabular-nums">€ {money((simulationPrice?.netPrice ?? 0) * lot)}</td>
                     {!locked && <td className="p-2 text-center">
                       <input type="checkbox" aria-label={"Includi lotto " + lot + " nell'offerta cliente"} checked={selectedLots.includes(lot)} onChange={(event) => selectLot(index, lot, event.target.checked)} className="h-4 w-4 accent-emerald-700"/>
                       {custom && <button type="button" aria-label={"Rimuovi lotto aggiuntivo " + lot} onClick={() => removeOfferLot(index, lot)} className="ml-2 text-xs text-red-700">Rimuovi</button>}
@@ -697,7 +697,7 @@ export default function OffertaEditorPage() {
               {!locked && <button type="button" onClick={() => generateListino(index)} disabled={!price || selectedLots.length === 0} className="inline-flex items-center gap-2 rounded border border-emerald-700 px-3 py-2 text-sm font-medium text-emerald-800 disabled:opacity-40"><FileText size={16}/>Genera listini selezionati</button>}
             </div>
             {cycle && <div className="overflow-x-auto rounded border">
-              <table className="w-full min-w-[760px] text-sm"><thead className="bg-slate-50"><tr><th className="p-2 text-left">Lotto selezionato</th><th className="p-2 text-right">Netto finale €/pz</th><th className="p-2 text-right">Listino €/pz</th><th className="p-2 text-right">Netto dopo sconto cliente €/pz</th><th className="p-2 text-right">Adeguamento manuale</th><th className="p-2 text-left">Esito listino</th></tr></thead>
+              <table className="w-full min-w-[760px] text-sm"><thead className="bg-slate-50"><tr><th className="p-2 text-left">Lotto selezionato</th><th className="p-2 text-right">Netto finale €/pz<FormulaTooltip label="Prezzo netto finale per lotto" formula={CALCULATION_FORMULAS.commercialOffer.finalNetPrice}/></th><th className="p-2 text-right">Listino €/pz</th><th className="p-2 text-right">Netto dopo sconto cliente €/pz<FormulaTooltip label="Netto dopo sconto cliente per lotto" formula={CALCULATION_FORMULAS.commercialOffer.netAfterDiscount}/></th><th className="p-2 text-right">Adeguamento manuale<FormulaTooltip label="Adeguamento manuale per lotto" formula={CALCULATION_FORMULAS.commercialOffer.additionalDiscount}/></th><th className="p-2 text-left">Esito listino</th></tr></thead>
                 <tbody>{selectedLots.map((lot) => {
                   const terms = offerLotTerms(row, lot);
                   const listino = parseNumber(terms.listino);
@@ -710,10 +710,10 @@ export default function OffertaEditorPage() {
                     try { marketAdjustment = additionalDiscountPercent(netAfterDiscount, proposedNet); } catch { /* The row validation explains the error. */ }
                   }
                   const current = generatedListinoIsCurrent(row, lot);
-                  return <tr key={lot} className="border-t"><td className="p-2">{lot.toLocaleString("it-IT")} pz</td><td className="p-2 text-right">€ {money(proposedNet)}<FormulaTooltip label={`Prezzo netto finale per lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.finalNetPrice}/></td>
+                  return <tr key={lot} className="border-t"><td className="p-2">{lot.toLocaleString("it-IT")} pz</td><td className="p-2 text-right">€ {money(proposedNet)}</td>
                     <td className="p-2 text-right">€ {money(terms.listino)}</td>
-                    <td className="p-2 text-right">€ {money(netAfterDiscount)}<FormulaTooltip label={`Netto dopo sconto cliente per lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.netAfterDiscount}/></td>
-                    <td className="p-2 text-right">{marketAdjustment == null ? "—" : marketAdjustment >= 0 ? `${money(marketAdjustment)}% sconto` : `${money(Math.abs(marketAdjustment))}% maggiorazione`}<FormulaTooltip label={`Adeguamento manuale per lotto ${lot}`} formula={CALCULATION_FORMULAS.commercialOffer.additionalDiscount}/></td><td className={current ? "p-2 text-xs text-emerald-700" : "p-2 text-xs text-amber-700"}>{current ? "Allineato al netto" : "Da generare o aggiornare"}</td></tr>;
+                    <td className="p-2 text-right">€ {money(netAfterDiscount)}</td>
+                    <td className="p-2 text-right">{marketAdjustment == null ? "—" : marketAdjustment >= 0 ? `${money(marketAdjustment)}% sconto` : `${money(Math.abs(marketAdjustment))}% maggiorazione`}</td><td className={current ? "p-2 text-xs text-emerald-700" : "p-2 text-xs text-amber-700"}>{current ? "Allineato al netto" : "Da generare o aggiornare"}</td></tr>;
                 })}</tbody>
               </table>
             </div>}
