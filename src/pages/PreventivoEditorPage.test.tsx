@@ -1724,7 +1724,7 @@ it("asks whether work is finished, persists a paused draft and counts the next s
   const start=Date.now();
   const now=vi.spyOn(Date,"now").mockReturnValue(start);
   try{
-    const original={...blankQuote(),stato_preventivo:"bozza",prodotti:[{...blankProduct(),
+    const original={...blankQuote(),stato_preventivo:"bozza",tempo_preparazione:{ms:60000,completed:false},prodotti:[{...blankProduct(),
       descrizione:"Bandella",materiale_prodotto:"ferro",gruppo_merceologico:"Bandelle",oggetto_modifica:["occhio"]}]};
     mount(original);
     const complete=await screen.findByRole("button",{name:"Completa preventivo"});
@@ -1737,7 +1737,7 @@ it("asks whether work is finished, persists a paused draft and counts the next s
     fireEvent.click(screen.getByText("Riprenderò più tardi · Salva bozza"));
     await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.saveDraft")).toBe(true));
     const draft=JSON.parse(state.calls.find(c=>c.path==="quote.saveDraft")!.input.dataJson);
-    expect(draft.tempo_preparazione).toEqual({ms:180000,completed:false});
+    expect(draft.tempo_preparazione).toEqual({ms:240000,completed:false});
     expect(screen.getByText("Conteggio in pausa")).toBeTruthy();
     cleanup();state.calls=[];
     now.mockReturnValue(start+86400000);
@@ -1748,7 +1748,7 @@ it("asks whether work is finished, persists a paused draft and counts the next s
     fireEvent.click(screen.getByText("Ho finito"));
     await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.finalizeDraft")).toBe(true));
     const final=JSON.parse(state.calls.find(c=>c.path==="quote.finalizeDraft")!.input.dataJson);
-    expect(final.tempo_preparazione).toEqual({ms:300000,completed:true});
+    expect(final.tempo_preparazione).toEqual({ms:360000,completed:true});
     expect(final.totale_finale).toEqual(calculateQuote(original).totale_finale);
   }finally{now.mockRestore();}
 });
@@ -1768,4 +1768,85 @@ it("checks after ten idle minutes and keeps a manual interruption paused",()=>{
     act(()=>{vi.advanceTimersByTime(1000);});
     expect(screen.getByLabelText("Tempo di preparazione").textContent).toBe("00:10:01");
   }finally{vi.useRealTimers();}
+});
+
+function timedQuote(ms?:number){
+  return {...blankQuote(),stato_preventivo:"completo",numero_preventivo:"DDC00042/2026",cliente:"Cliente prova",totale_finale:20,
+    ...(ms?{tempo_preparazione:{ms,completed:true}}:{}),
+    prodotti:[{...blankProduct(),prodotto_di_serie:true,codice:"FCA00504HBIN",descrizione:"Serie",prezzo_serie:10,quantita:2,prezzo_netto_unitario_finale:10,totale_finale:20}]};
+}
+it("asks on each PDF, including read-only and email, and never saves the answer",async()=>{
+  mount(timedQuote(1800000));
+  const download=mockPdfDownload();
+  try{
+    const pdf=await screen.findByRole("button",{name:"Esporta PDF cliente"});
+    fireEvent.click(pdf);
+    expect(screen.getByText(/Vuoi anche aggiungere/)).toBeTruthy();
+    expect(screen.getByText(/Tempo da mostrare al cliente · 30 minuti/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Sì, aggiungi l’annotazione"));
+    await waitFor(()=>expect(download.files).toHaveLength(1));
+    expect(await download.textOf(0)).toContain("Abbiamo dedicato 30 minuti");
+    fireEvent.click(pdf);
+    fireEvent.click(screen.getByText("No, genera il PDF senza annotazione"));
+    await waitFor(()=>expect(download.files).toHaveLength(2));
+    expect(await download.textOf(1)).not.toContain("Abbiamo dedicato");
+    fireEvent.click(screen.getByRole("button",{name:"Prepara email (PDF da allegare)"}));
+    fireEvent.click(screen.getByText("Annulla"));
+    await waitFor(()=>expect((pdf as HTMLButtonElement).disabled).toBe(false));
+    expect(download.files).toHaveLength(2);
+    expect(state.calls).toHaveLength(0);
+  }finally{download.restore();}
+});
+it.each([true,false])("tracks two minutes in edit only and keeps historical times internal, historical=%s",async historical=>{
+  const start=Date.now();
+  const now=vi.spyOn(Date,"now").mockReturnValue(start);
+  const download=mockPdfDownload();
+  try{
+    mount(timedQuote(historical?undefined:600000));
+    const modify=await screen.findByRole("button",{name:"Modifica"});
+    now.mockReturnValue(start+3600000);
+    fireEvent.click(modify);
+    now.mockReturnValue(start+3720000);
+    fireEvent.change(screen.getByLabelText("Descrizione *"),{target:{value:"Serie aggiornata"}});
+    fireEvent.click(screen.getByRole("button",{name:"Esporta PDF cliente"}));
+    if(!historical){
+      expect(screen.getByText(/Tempo da mostrare al cliente · 12 minuti/)).toBeTruthy();
+      now.mockReturnValue(start+3780000);
+      fireEvent.click(screen.getByText("No, genera il PDF senza annotazione"));
+    }
+    await waitFor(()=>expect(download.files).toHaveLength(1));
+    expect(await download.textOf(0)).not.toContain("Abbiamo dedicato");
+    fireEvent.click(screen.getByRole("button",{name:"Salva e sovrascrivi versione attuale"}));confirmFinish();
+    await waitFor(()=>expect(state.calls.some(c=>c.path==="quote.update")).toBe(true));
+    const saved=JSON.parse(state.calls.find(c=>c.path==="quote.update")!.input.dataJson);
+    expect(saved.tempo_preparazione).toEqual(historical?{ms:120000,completed:true,partial:true}:{ms:720000,completed:true});
+    cleanup();mount(saved);
+    fireEvent.click(await screen.findByRole("button",{name:"Esporta PDF cliente"}));
+    if(historical)expect(screen.queryByText(/Vuoi anche aggiungere/)).toBeNull();
+    else fireEvent.click(screen.getByText("Sì, aggiungi l’annotazione"));
+    await waitFor(()=>expect(download.files).toHaveLength(2));
+    expect((await download.textOf(1)).includes("Abbiamo dedicato 12 minuti")).toBe(!historical);
+    if(historical)expect(await download.textOf(1)).not.toContain("Abbiamo dedicato");
+  }finally{download.restore();now.mockRestore();}
+});
+
+it("starts a separate timed quote from a historical copy and excludes pauses from the customer note",async()=>{
+  const start=Date.now();
+  const now=vi.spyOn(Date,"now").mockReturnValue(start);
+  const download=mockPdfDownload();
+  try{
+    state.data={id:123,dataJson:JSON.stringify({...timedQuote(4500000),tempo_preparazione:{ms:4500000,completed:true,partial:true}}),client:"Cliente prova",reference:"Test"};
+    mountNew(false,"/preventivi/new?duplica=123");
+    const pdf=await screen.findByRole("button",{name:"Esporta PDF cliente"});
+    now.mockReturnValue(start+180000);
+    fireEvent.click(screen.getByText("Pausa"));
+    now.mockReturnValue(start+7200000);
+    fireEvent.click(pdf);
+    expect(screen.getByText(/Tempo da mostrare al cliente · 3 minuti/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Sì, aggiungi l’annotazione"));
+    await waitFor(()=>expect(download.files).toHaveLength(1));
+    expect(await download.textOf(0)).toContain("Abbiamo dedicato 3 minuti");
+    expect(screen.getByText("Conteggio in pausa")).toBeTruthy();
+    expect(state.calls).toHaveLength(0);
+  }finally{download.restore();now.mockRestore();}
 });

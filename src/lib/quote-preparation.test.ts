@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {PreparationClock,inactivityMs,preparationDuration,preparationNote} from "./quote-preparation";
+import {type Preparation,PreparationClock,inactivityMs,preparationDuration,preparationNote} from "./quote-preparation";
 describe("Tempo di preparazione del preventivo",()=>{
   it("counts separate sessions and leaves out the night between drafts",()=>{
     const clock=new PreparationClock();
@@ -46,4 +46,27 @@ describe("Tempo di preparazione del preventivo",()=>{
     expect(preparationDuration(59000)).toBe("meno di un minuto");
     expect(preparationDuration(7200000)).toBe("2 ore");
   });
+});
+
+it("sums saved intervals at full precision including short sessions, never the gap",()=>{
+  let t:Preparation|undefined;
+  for(const [start,ms] of [[0,25000],[100000,35000],[900000,120000]]){
+    const c=new PreparationClock(t,!!t);
+    c.resume(start);
+    c.pause(start+ms);
+    t=c.snapshot(start+ms+70000,true);
+  }
+  expect(t).toEqual({ms:180000,completed:true});
+});
+it("never upgrades a historical partial time to a complete measurement",()=>{
+  for(const prior of [undefined,{ms:0,completed:true},{ms:-1,completed:true},{ms:10,completed:true,partial:true}]){
+    const c=new PreparationClock(prior,true);
+    c.resume(0);
+    const draft=c.snapshot(120000,false);
+    const edit=new PreparationClock(draft,true);
+    edit.resume(500000);
+    const time=edit.snapshot(680000,true);
+    expect(time.partial).toBe(true);
+    expect(preparationNote({tempo_preparazione:time},"it")).toBe("");
+  }
 });

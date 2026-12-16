@@ -622,13 +622,22 @@ it("puts confirmed preparation time once at the end of the quote before the cond
   for(const en of [false,true]){
     const doc=fixture({tempo_preparazione:{ms:4800000,completed:true},pdf_in_inglese:en,note_cliente:"Verifica disegno"});
     const duration=en?"1 hour and 20 minutes":"1 ora e 20 minuti";
-    for(const text of [plain(buildQuotePdfFile(doc,1).bytes),buildOneTimeQuotePrintHtml(doc)]){
+    const opt={includePreparation:true};
+    expect(plain(buildQuotePdfFile(doc,1).bytes)).not.toContain(duration);
+    expect(buildOneTimeQuotePrintHtml(doc)).not.toContain(duration);
+    const html=buildOneTimeQuotePrintHtml(doc,1,undefined,opt);
+    expect(html).toContain('<circle cx="10" cy="10" r="8"');
+    for(const text of [plain(buildQuotePdfFile(doc,1,opt).bytes),html]){
       expect(text.split(duration)).toHaveLength(2);
       expect(text.indexOf(duration)).toBeGreaterThan(text.indexOf("Verifica disegno"));
       expect(text).toContain(en?"not to proceed":"non procedere");
     }
     const draft={...doc,stato_preventivo:"bozza"};
-    expect(plain(buildQuotePdfFile(draft,1).bytes)).not.toContain(duration);
+    const historical={...doc,tempo_preparazione:{ms:4800000,completed:true,partial:true}};
+    for(const excluded of [draft,historical]){
+      expect(plain(buildQuotePdfFile(excluded,1,opt).bytes)).not.toContain(duration);
+      expect(buildOneTimeQuotePrintHtml(excluded,1,undefined,opt)).not.toContain(duration);
+    }
   }
   expect(plain(buildQuotePdfFile(fixture(),1).bytes)).not.toContain("Abbiamo dedicato");
 });

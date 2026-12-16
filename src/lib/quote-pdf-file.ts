@@ -209,6 +209,13 @@ class Canvas {
       `${P(x + r - k, yTop)} ${P(x, yTop + r - k)} ${P(x, yTop + r)} c S 0 G`,
     );
   }
+  // Vector clock, independent of the PDF reader's emoji fonts.
+  clock(x:number,yTop:number){
+    const y=this.py(yTop);
+    this.ops.push(`q 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} cm 0.02 0.39 0.34 RG 1.5 w 1 J 1 j `+
+      "8 0 m 8 4.42 4.42 8 0 8 c -4.42 8 -8 4.42 -8 0 c -8 -4.42 -4.42 -8 0 -8 c 4.42 -8 8 -4.42 8 0 c S "+
+      "0 5 m 0 0 l 3.5 -2 l S Q");
+  }
   image(name: string, x: number, yTop: number, w: number, h: number) {
     this.pages[this.pages.length - 1].images.add(name);
     this.ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${this.py(yTop + h).toFixed(2)} cm /${name} Do Q`);
@@ -255,6 +262,7 @@ export function buildQuotePdfFile(
   options: {
     revision?: number | string | null;
     hideDocumentTotal?: boolean;
+    includePreparation?: boolean;
     /** Visibilità del contributo a totale nascosto (separata dal totale);
      * default: SHOW_CONTRIBUTION_WHEN_TOTAL_HIDDEN, in attesa della decisione di Matteo. */
     showContributionWhenTotalHidden?: boolean;
@@ -603,15 +611,16 @@ export function buildQuotePdfFile(
     ], { size: 9 });
   }
 
-  const preparation=preparationNote(quote,language);
+  const preparation=options.includePreparation===true ? preparationNote(quote,language) : "";
   if(preparation){
-    const lines=wrap(preparation,9,CONTENT_W);
+    const lines=wrap(preparation,9,CONTENT_W-26);
     c.ensureSpace(28+lines.length*12);
     c.y+=14;
     c.hlineBox(c.y,MARGIN,PAGE_W-MARGIN);
     c.y+=14;
+    c.clock(MARGIN+9,c.y+1);
     for(const line of lines){
-      c.text(MARGIN,c.y,line,{size:9});
+      c.text(MARGIN+26,c.y,line,{size:9});
       c.y+=12;
     }
   }

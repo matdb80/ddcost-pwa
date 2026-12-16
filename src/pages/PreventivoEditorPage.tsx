@@ -236,7 +236,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       setError("Il preventivo storico contiene dati non riconosciuti. Nessun record è stato modificato.");
     }
   }, [data, isNew]);
-  const work=useQuotePreparation(isNew||!readOnly,doc.tempo_preparazione);
+  const work=useQuotePreparation(isNew||!readOnly,doc.tempo_preparazione,isNew);
   const changed=isNew
     ? JSON.stringify(doc)!==JSON.stringify(newQuoteWithClientNote())
     : Boolean(data) && JSON.stringify(doc)!==baseline;
@@ -554,12 +554,9 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
     setPdfWarnings([]);
     try {
       const computed = dirtyCalculation || isNew ? calculateQuote(doc) : structuredClone(doc);
-      if(isNew || !readOnly){
-        const decision=await work.ask("pdf");
-        if(decision==="later")await saveDraftOnly();
-        if(decision!=="finish")return null;
-        computed.tempo_preparazione=work.snapshot(true);
-      }
+      const choice=await work.askPdf();
+      if(!choice)return null;
+      if(choice.include)computed.tempo_preparazione=choice.time;
       let attachmentPages;
       if (!isNew && numericId > 0) {
         // L'indisponibilità dell'archivio allegati (es. tabella non attivata su
@@ -607,6 +604,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       const pdf = buildQuotePdfFile(computed, numericId || undefined, {
         revision: data?.rev,
         hideDocumentTotal: hideDocumentTotalInPdf,
+        includePreparation: choice.include,
         attachmentPages,
       });
       return new File([pdf.bytes.buffer as ArrayBuffer], pdf.fileName, { type: "application/pdf" });

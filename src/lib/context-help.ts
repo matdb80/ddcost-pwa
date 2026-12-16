@@ -1,8 +1,8 @@
 export type HelpTopic={title:string;description:string;example?:string;formula?:string;bandelle?:boolean};
 type Entry=[RegExp,string,string?];
 const entries:Entry[]=[
-  [/tempo di preparazione|preparazione del preventivo|tempo inattivo|conteggio|continua a contare|^pausa$|^riprendi$/, "Il contatore somma il tempo dedicato a preparare il preventivo. Puoi fermarlo e riprenderlo. Dopo 10 minuti senza operazioni scegli se includerli. Il tempo confermato compare nel PDF cliente e lascia invariati i costi.", "Se lavori 25 minuti, salvi una bozza e il giorno dopo lavori altri 35 minuti, il PDF indica 1 ora."],
-  [/ho finito|completa preventivo|salva preventivo/, "Conferma che la preparazione è conclusa. DDCost controlla i campi obbligatori e registra la durata per il PDF. Se hai ancora verifiche da fare, scegli la bozza."],
+  [/tempo di preparazione|preparazione del preventivo|tempo inattivo|conteggio|continua a contare|^pausa$|^riprendi$/, "Il contatore somma il tempo dedicato a preparare il preventivo. Puoi fermarlo e riprenderlo. Dopo 10 minuti senza operazioni scegli se includerli. A ogni esportazione scegli se mostrare il tempo completo nel PDF. I tempi parziali restano interni e i costi non cambiano.", "Se lavori 25 minuti, salvi una bozza e il giorno dopo lavori altri 35 minuti, il PDF indica 1 ora."],
+  [/ho finito|completa preventivo|salva preventivo/, "Conferma che la preparazione è conclusa. DDCost controlla i campi obbligatori e registra il tempo di preparazione. Se hai ancora verifiche da fare, scegli la bozza."],
   [/salva bozza|riprenderò più tardi/, "Conserva quanto hai inserito, anche se mancano dei dati. Il tempo già lavorato resta associato al preventivo e potrai riprendere la preparazione in seguito."],
   [/continua a lavorare|continua a compilare|resta qui/, "Torna al documento per completarlo. Nessuna modifica viene salvata o scartata."],
   [/esci senza salvare|abbandona/, "Lascia la pagina scartando le modifiche successive all’ultimo salvataggio. Se devi riprendere il lavoro, conserva prima una bozza."],
@@ -91,7 +91,7 @@ const actions:Entry[]=[
 
   [/riequilibrio commerciale|quadratura/, "Questa scelta è facoltativa. Se il cliente comprende perché un lotto piccolo costa di più per pezzo, conserva i prezzi analitici. Altrimenti seleziona prodotti omogenei e valuta i nuovi prezzi prima di premere Applica."],
   [/nascondi totale/, "Omette il totale del documento nel PDF cliente. Le singole righe e il preventivo salvato mantengono i loro valori."],
-  [/inglese|lingua.*pdf/, "Usa le diciture inglesi nel PDF, compreso il messaggio sul tempo dedicato. Controlla le descrizioni e le note libere inserite a mano."],
+  [/inglese|lingua.*pdf/, "Usa le diciture inglesi nel PDF, compreso l’eventuale messaggio sul tempo dedicato. Controlla le descrizioni e le note libere inserite a mano."],
   [/esporta pdf|stampa|scarica pdf/, "Genera la copia destinata al cliente. Controlla lingua, prezzi, note e allegati inclusi prima di condividerla."],
   [/prepara email|prepara e-mail|invia.*email/, "Prepara il messaggio con il preventivo. Se il dispositivo scarica il PDF, allegalo manualmente prima di inviare l’email."],
   [/aggiungi prodotto|altro prodotto/, "Aggiunge una riga indipendente al preventivo. Inserisci la quantità e le caratteristiche del nuovo articolo."],

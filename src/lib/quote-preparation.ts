@@ -1,10 +1,20 @@
 import type {PrintLanguage} from "./quote-print-language";
 
-export type Preparation = {ms:number; completed:boolean};
+export type Preparation = {ms:number; completed:boolean; partial?:boolean};
 export const inactivityMs = 10 * 60_000;
 
 export function storedTime(value?: Preparation):number {
   return value && Number.isSafeInteger(value.ms) && value.ms>0 ? value.ms : 0;
+}
+
+/** Existing documents without a reliable starting total can only track later edits. */
+export function hasPreparationHistory(time?:Preparation):time is Preparation {
+  return !!time && storedTime(time)>0 && typeof time.completed==="boolean" &&
+    (time.partial===undefined || time.partial===false);
+}
+
+export function canPrintPreparation(time?:Preparation):time is Preparation {
+  return hasPreparationHistory(time) && time.completed;
 }
 
 /** Store only cumulative elapsed time, never an open timestamp that keeps billing overnight. */
@@ -13,7 +23,11 @@ export class PreparationClock {
   private since: number|null=null;
   private lastActivity=0;
   idleSince: number|null=null;
-  constructor(saved?: Preparation) {this.total=storedTime(saved);}
+  private readonly partial:boolean;
+  constructor(saved?: Preparation, existing=false) {
+    this.total=storedTime(saved);
+    this.partial=saved?.partial===true || (existing && !hasPreparationHistory(saved));
+  }
   get running(){return this.since!==null;}
   resume(now:number) {
     if(this.running || this.idleSince!=null)return;
@@ -39,7 +53,7 @@ export class PreparationClock {
     if(include)this.resume(now);
   }
   snapshot(now:number,completed:boolean):Preparation {
-    return {ms:Math.floor(this.elapsed(now)),completed};
+    return {ms:Math.floor(this.elapsed(now)),completed,...(this.partial?{partial:true}:{})};
   }
 }
 
@@ -54,7 +68,7 @@ export function preparationDuration(ms:number,language:PrintLanguage="it"){
 
 export function preparationNote(doc:Record<string,any>,language:PrintLanguage){
   const time=doc.tempo_preparazione;
-  if(doc.stato_preventivo==="bozza" || time?.completed!==true || !storedTime(time))return "";
+  if(doc.stato_preventivo==="bozza" || !canPrintPreparation(time))return "";
   const duration=preparationDuration(time.ms,language);
   return language==="en"
     ? "We spent "+duration+" preparing this quotation, carefully reviewing your requirements to provide a clear and transparent proposal. We would appreciate hearing about your decision, even if you choose not to proceed."

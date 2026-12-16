@@ -549,3 +549,15 @@ it('v24: keeps blocking completed writes when the standard proposal cannot be co
   ])await expect(write()).rejects.toMatchObject({code:"BAD_REQUEST",message:expect.stringContaining('Supplemento RAL da calcolare: correggi il codice articolo della riga 1 (VBCD091-03IO7035)')});
   expect(store.quotes).toEqual(before);
 });
+
+it("preserves partial preparation history on overwrite, revision, draft and completion",async()=>{
+  const root=await createQuote();
+  const timed=(ms:number)=>({...doc(),tempo_preparazione:{ms,completed:true}});
+  const updated=await caller().update({id:root.id,expectedToken:quoteWriteToken(store.quotes[0]),...payload(timed(120000))});
+  expect(JSON.parse(updated.dataJson).tempo_preparazione.partial).toBe(true);
+  const rev=await caller().saveRevision({sourceId:root.id,...payload(timed(180000))});
+  const draft=await caller().saveDraft({sourceId:rev.id,dataJson:JSON.stringify(timed(240000))});
+  expect(JSON.parse(store.quotes.find(q=>q.id===draft.id).dataJson).tempo_preparazione.partial).toBe(true);
+  await caller().finalizeDraft({draftId:draft.id,...payload(timed(300000))});
+  expect(store.quotes.map(q=>JSON.parse(q.dataJson).tempo_preparazione.partial)).toEqual([true,true,true]);
+});

@@ -8,7 +8,7 @@ import {validateTemporaryProductDocument} from "./temporary-code-validation";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { reserveCommercialDocumentNumber } from "./commercial-document-number";
-import { preserveQuoteNumber, quoteWriteToken } from "./quote-write-guard";
+import { preserveQuoteHistory, quoteWriteToken } from "./quote-write-guard";
 import { eq, and, desc, lt, inArray, isNull, notInArray, or } from "drizzle-orm";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
@@ -288,7 +288,7 @@ export const quoteRouter = createRouter({
           ? Number(source?.rev??1)
           : source ? Math.max(Number(latest?.rev??1),Number(source.rev??1))+1 : 1;
         const numberedDocument = source
-          ? preserveQuoteNumber(document, source.dataJson)
+          ? preserveQuoteHistory(document, source.dataJson)
           : { ...document, numero_preventivo: await reserveCommercialDocumentNumber(tx) };
         const json=JSON.stringify({
           ...numberedDocument,stato_preventivo:"bozza",
@@ -372,7 +372,7 @@ export const quoteRouter = createRouter({
         const {draftId,...changes}=input;
         await tx.update(quotes).set({
           ...changes,
-          dataJson:JSON.stringify({...preserveQuoteNumber(doc, source.dataJson),stato_preventivo:"completo",
+          dataJson:JSON.stringify({...preserveQuoteHistory(doc, source.dataJson),stato_preventivo:"completo",
             esito_commerciale:lastFinal?.outcome??readQuoteOutcome(source.dataJson),
             root_id:rootId,rev:source.rev??1}),
         }).where(and(eq(quotes.id,draftId),eq(quotes.userId,ctx.user.id)));
@@ -407,7 +407,7 @@ export const quoteRouter = createRouter({
         if (quoteWriteToken(source) !== input.expectedToken)
           throw new TRPCError({code:"CONFLICT", message:"Il preventivo è stato modificato nel frattempo. Riaprilo prima di sovrascriverlo."});
         const { id, expectedToken: _token, ...changes } = input;
-        const document = preserveQuoteNumber(JSON.parse(input.dataJson), source.dataJson);
+        const document = preserveQuoteHistory(JSON.parse(input.dataJson), source.dataJson);
         const dataJson = JSON.stringify({ ...document, stato_preventivo:"completo",
           root_id:source.rootId??source.id, rev:source.rev??1,
           esito_commerciale:readQuoteOutcome(source.dataJson),
@@ -487,7 +487,7 @@ export const quoteRouter = createRouter({
           ...q,totalFinal:q.totalFinal===null?null:String(q.totalFinal),
         })))[0];
         const currentOutcome=lastFinal?.outcome??"in_attesa";
-        const patchedJson = JSON.stringify({ ...preserveQuoteNumber(json, source.dataJson), esito_commerciale:currentOutcome, root_id: rootId, rev: nextRev });
+        const patchedJson = JSON.stringify({ ...preserveQuoteHistory(json, source.dataJson), esito_commerciale:currentOutcome, root_id: rootId, rev: nextRev });
         const result = await tx.insert(quotes).values({
           userId: ctx.user.id,
           rootId, rev: nextRev,
