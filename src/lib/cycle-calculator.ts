@@ -60,7 +60,7 @@ export type SetupLotMode = "max" | "row";
 
 function getSetupLot(r: RigaCiclo, lottoSimulazione: number, mode: SetupLotMode = "max"): number {
   const lottoVoce = Number(r.lotto_voce) || 0;
-  if (mode === "row" && lottoVoce > 0) return lottoVoce;
+  if ((mode === "row" || r.setup_lot_rule === "row") && lottoVoce > 0) return lottoVoce;
   return Math.max(lottoVoce, Number(lottoSimulazione) || 0);
 }
 

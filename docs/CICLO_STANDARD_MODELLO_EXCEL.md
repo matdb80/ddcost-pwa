@@ -1,0 +1,5 @@
+# Ciclo standard: modello Excel DDCost
+- **Cicli standard → Scarica modello Excel** scarica il foglio di simulazione originale. Lasciare intatte le intestazioni; sostituire l'articolo dimostrativo e gli ID delle relative voci.
+- **Importa Excel → Importa modello DDCost** legge automaticamente gli input dei fogli Articoli e Voci del ciclo. Per gli XLS storici resta il percorso di mappatura già esistente.
+- Il risultato mostra tutti i cicli riconosciuti. Selezionare il ciclo da aprire come nuova bozza e salvare dall'editor quando pronto. Importazione e anteprima non scrivono nell'archivio; non c'è salvataggio cumulativo. Confronto lotti resta un foglio di simulazione indipendente: DDCost ricalcola i risultati dai campi di input, non dalle formule o dai risultati Excel.
+- Nel modello, MAX usa il più alto fra lotto simulato e lotto voce, mentre VOCE usa il lotto della lavorazione quando positivo. Il criterio VOCE è conservato nella riga e nella revisione salvata. Gli assiemi sono costi consolidati, senza ricorsione; 80-80 e legame automatico con l'Hub non fanno parte di questa importazione.

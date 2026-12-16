@@ -58,6 +58,8 @@ export interface RigaCiclo {
   /** Direct labor time in minutes per package. */
   tempo_confezionamento_min?: number;
   lotto_voce: number;
+  /** Imported VOCE rule: use the positive lot of this operation, even in simulations. */
+  setup_lot_rule?: "row";
   attrezzaggio_min: number;
   fornitore: string;
   costo_unitario: number;

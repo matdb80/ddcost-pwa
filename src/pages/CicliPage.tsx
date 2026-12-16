@@ -1,3 +1,4 @@
+import {standardCycleTemplateUrl} from "@/lib/standard-cycle-xlsx";
 import Layout from "@/components/Layout";
 import FormulaTooltip from "@/components/FormulaTooltip";
 import {trpc} from "@/providers/trpc";
@@ -126,12 +127,13 @@ export default function CicliPage(){
             className="w-full rounded-lg border border-slate-200 py-2 pl-10 pr-3 text-sm"
             value={search} onChange={e=>setFilter(e.target.value)}/>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" checked={showDeleted} onChange={e=>{
               setShowDeleted(e.target.checked);setPage(1);setExpanded(new Set());
             }}/>Mostra eliminati
           </label>
+          <a href={standardCycleTemplateUrl} download className="rounded-lg border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700">Scarica modello Excel</a>
           <Link to="/cicli/import-excel" className="rounded-lg border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700">Importa Excel</Link>
           <Link to="/cicli/new" className="flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white">
             <Plus size={16}/> Nuovo ciclo

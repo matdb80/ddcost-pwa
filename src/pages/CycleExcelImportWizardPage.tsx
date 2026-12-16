@@ -1,3 +1,4 @@
+import StandardCycleExcelImport from "@/components/StandardCycleExcelImport";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
@@ -473,6 +474,7 @@ export default function CycleExcelImportWizardPage() {
       )}
       {step === 0 && (
         <section className="space-y-3">
+          <StandardCycleExcelImport canSave={sourceStatus?.idempotencyReady === true} />
           <label className="block">
             Workbook Excel
             <input
