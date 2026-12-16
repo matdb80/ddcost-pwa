@@ -1,3 +1,4 @@
+import {standardCycleProcedures} from "./standard-cycle-import";
 import {createCycleIdempotent} from "./cycle-idempotency";
 import { hasProjectAssociation } from "../src/types/cycle";
 import { z } from "zod";
@@ -80,6 +81,7 @@ function sameCycleContent(a: CycleContent, b: CycleContent): boolean {
 }
 
 export const cycleRouter = createRouter({
+  ...standardCycleProcedures,
   list: authedQuery
     .input(
       z.object({

@@ -36,10 +36,15 @@ export async function createCycleIdempotent(
   payload: Payload
 ) {
   await requireImportCapability(db, "receipts");
-  const code = payload.code?.trim() || undefined,
-    hash = stablePayloadHash({ ...payload, code }),
-    normalizedCode = code?.toUpperCase() || null;
   return db.transaction(async tx => {
+    await lockCycleOwner(tx, userId);
+    return createCycleInTransaction(tx, userId, key, payload);
+  });
+}
+
+export type CycleTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+export async function lockCycleOwner(tx: CycleTx, userId: number) {
     // Serialize create attempts for one account before reading either old
     // cycles or receipts. Covers codes created before migration 0006 as well.
     const owner = await tx
@@ -53,6 +58,15 @@ export async function createCycleIdempotent(
         code: "UNAUTHORIZED",
         message: "Utente non disponibile",
       });
+}
+
+/** Call with the owner locked and receipts capability checked. */
+export async function createCycleInTransaction(
+  tx: CycleTx, userId: number, key: string, payload: Payload
+) {
+  const code = payload.code?.trim() || undefined,
+    hash = stablePayloadHash({ ...payload, code }),
+    normalizedCode = code?.toUpperCase() || null;
     const old = (
       await tx
         .select()
@@ -156,5 +170,4 @@ export async function createCycleIdempotent(
     if (receipt[0].affectedRows !== 1)
       throw new Error("Completamento ricevuta fallito");
     return { id };
-  });
 }

@@ -133,6 +133,7 @@ export default function CicliPage(){
             }}/>Mostra eliminati
           </label>
           <Link to="/cicli/import-excel" className="rounded-lg border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700">Importa Excel</Link>
+          <a href="/templates/DDCost_Cicli_Standard_v2.xlsx" download className="rounded-lg border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700">Scarica modello Excel</a>
           <Link to="/cicli/new" className="flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white">
             <Plus size={16}/> Nuovo ciclo
           </Link>

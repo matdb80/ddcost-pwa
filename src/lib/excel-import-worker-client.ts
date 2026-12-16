@@ -1,3 +1,4 @@
+import type {StandardWorkbook} from "./standard-cycle-xlsx";
 import type { ImportDraft, WorkbookEvidence } from "../types/excel-import";
 const TIMEOUT_MS = 25_000;
 function parseInWorker<T>(
@@ -75,4 +76,4 @@ function parseInWorker<T>(
 export const parseExcelInWorker = (file: File, signal?: AbortSignal) =>
   parseInWorker<WorkbookEvidence>(file, signal, "workbook");
 export const parseF3InWorker = (file: File, signal?: AbortSignal) =>
-  parseInWorker<ImportDraft>(file, signal, "f3");
+  parseInWorker<ImportDraft | StandardWorkbook>(file, signal, "f3");

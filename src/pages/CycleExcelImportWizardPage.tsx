@@ -1,3 +1,5 @@
+import StandardCycleExcelImport from "@/components/StandardCycleExcelImport";
+import type { StandardWorkbook } from "@/lib/standard-cycle-xlsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { trpc } from "@/providers/trpc";
@@ -57,6 +59,7 @@ function initial() {
   }
 }
 export default function CycleExcelImportWizardPage() {
+  const [standard,setStandard] = useState<StandardWorkbook>();
   const [start] = useState(initial),
     nav = useNavigate(),
     active = useRef<AbortController | null>(null),
@@ -231,6 +234,10 @@ export default function CycleExcelImportWizardPage() {
     try {
       const d = await parseF3InWorker(file, ctl.signal);
       if (active.current !== ctl || ctl.signal.aborted) return;
+      if ("kind" in d) {
+        setStandard(d);
+        return;
+      }
       change(d);
       setStep(1);
       setRoot(undefined);
@@ -406,12 +413,13 @@ export default function CycleExcelImportWizardPage() {
       ))}
     </fieldset>
   ) : null;
+  if (standard) return <StandardCycleExcelImport book={standard} onReset={() => {setStandard(undefined);setStep(0);}}/>;
   return (
     <main className="mx-auto max-w-6xl p-4 pb-16 space-y-4">
       <h1 className="text-2xl font-semibold">Importa ciclo da Excel</h1>
       <p>
-        Layout F3-LETTERE e storico kg/min · i cicli vengono creati solo con il
-        salvataggio nell’editor.
+        Il modello DDCost v2 apre l’anteprima di tutti i cicli. Per i file storici
+        F3-LETTERE e kg/min segui il percorso guidato e salva nell’editor.
       </p>
       <ol className="grid grid-cols-2 md:grid-cols-7 gap-2">
         {STEPS.map((label, i) => (

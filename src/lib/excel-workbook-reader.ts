@@ -82,7 +82,7 @@ export async function readWorkbookEvidence(
       const c = ws[address] as XLSX.CellObject;
       // cellStyles exposes format-only stubs, including far outside the data.
       // They are not effective data cells; keep formulas even without a cache.
-      if (c.v == null && !c.f) continue;
+      if (c.v == null && !c.f && !c.F) continue;
       if (
         ++count > WORKBOOK_LIMITS.maxCellsPerSheet ||
         ++total > WORKBOOK_LIMITS.maxCellsTotal
@@ -113,7 +113,7 @@ export async function readWorkbookEvidence(
         cached: scalar(c.v),
         displayText: c.w ?? String(c.v ?? ""),
         numberFormat: c.z,
-        formula: c.f,
+        formula: c.f ?? (c.F ? "{"+c.F+"}" : undefined),
         error: c.t === "e" ? (c.w ?? String(c.v)) : undefined,
         hiddenRow: ws["!rows"]?.[pos.r]?.hidden === true,
         hiddenColumn: ws["!cols"]?.[pos.c]?.hidden === true,

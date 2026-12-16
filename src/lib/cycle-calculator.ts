@@ -58,6 +58,10 @@ export function isRigaConsiderata(r: RigaCiclo): boolean {
 
 export type SetupLotMode = "max" | "row";
 
+export function cycleSetupMode(ciclo: CicloEditorModel): SetupLotMode {
+  return ciclo._extra?.setup_lot_mode === "row" ? "row" : "max";
+}
+
 function getSetupLot(r: RigaCiclo, lottoSimulazione: number, mode: SetupLotMode = "max"): number {
   const lottoVoce = Number(r.lotto_voce) || 0;
   if (mode === "row" && lottoVoce > 0) return lottoVoce;
@@ -172,7 +176,7 @@ export function calcolaAttrezzaggioRiga(r: RigaCiclo, costoLavoroMin: number): n
   return 0;
 }
 
-export function calcolaBreakdown(ciclo: CicloEditorModel, setupLotMode: SetupLotMode = "max"): Breakdown {
+export function calcolaBreakdown(ciclo: CicloEditorModel, setupLotMode: SetupLotMode = cycleSetupMode(ciclo)): Breakdown {
   const bd = emptyBreakdown();
   const clm = ciclo.costo_lavoro_min;
   const lotto = ciclo.lotto;
@@ -239,7 +243,7 @@ export function calcolaAttrezzaggioTotale(ciclo: CicloEditorModel): number {
 export function calcolaAttrezzaggioPerPezzo(
   ciclo: CicloEditorModel,
   lotto: number,
-  setupLotMode: SetupLotMode = "max",
+  setupLotMode: SetupLotMode = cycleSetupMode(ciclo),
 ): number {
   if (!(lotto > 0)) return 0;
   const active = new Set<number>();
@@ -274,7 +278,7 @@ export function calcolaAttrezzaggioPerPezzo(
 export function calcolaCostoFissoPerPezzo(
   ciclo: CicloEditorModel,
   lotto: number,
-  setupLotMode: SetupLotMode = "max",
+  setupLotMode: SetupLotMode = cycleSetupMode(ciclo),
 ): number {
   if (!(lotto > 0)) return 0;
   const active = new Set<number>();
@@ -325,7 +329,7 @@ export function calcolaPrezzoMinimo(fullCost: number, margineMinimo: number): nu
 
 export function calcolaSimulazioni(
   ciclo: CicloEditorModel,
-  setupLotMode: SetupLotMode = "max",
+  setupLotMode: SetupLotMode = cycleSetupMode(ciclo),
   forceCycleLotSimulationRows: ReadonlySet<number> = new Set(),
 ): SimulazioneLotto[] {
   const lotti = ciclo.lotti_personalizzati?.length
@@ -425,7 +429,7 @@ export function calcolaSimulazioni(
 
 export function ricalcolaCiclo(
   ciclo: CicloEditorModel,
-  setupLotMode: SetupLotMode = "max",
+  setupLotMode: SetupLotMode = cycleSetupMode(ciclo),
   forceCycleLotSimulationRows: ReadonlySet<number> = new Set(),
 ): CicloEditorModel {
   const bd = calcolaBreakdown(ciclo, setupLotMode);

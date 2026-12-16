@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import {parseStandardWorkbook} from "../lib/standard-cycle-xlsx";
 import { readWorkbookEvidence } from "../lib/excel-workbook-reader";
 
 import { extractCycleWorkbook } from "../lib/excel-cycle-extractor";
@@ -15,7 +16,7 @@ self.addEventListener("message", async (event: MessageEvent<Request>) => {
   try {
     const workbook = await readWorkbookEvidence(file);
     if (mode === "f3")
-      self.postMessage({ id, ok: true, draft: extractCycleWorkbook(workbook) });
+      self.postMessage({ id, ok: true, draft: parseStandardWorkbook(workbook) ?? extractCycleWorkbook(workbook) });
     else self.postMessage({ id, ok: true, workbook } satisfies Response);
   } catch (error) {
     self.postMessage({

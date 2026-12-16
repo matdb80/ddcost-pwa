@@ -774,3 +774,68 @@ it("restore dry-run returns the concrete plan without replacing any rows", async
   expect(state.templates).toEqual([{ id: 99 }]);
   expect(state.deletes).toBe(0);
 });
+
+import { parseCycleRow } from "../src/types/cycle";
+import { ricalcolaCiclo } from "../src/lib/cycle-calculator";
+
+describe("Importazione cicli standard v2 · archivio simulato", () => {
+  const values = {
+    B3: "Bandella", B6: 100, B7: 0.32, B8: 0.75, B9: 0.2, B10: "VOCE",
+    A13: "LAVORAZIONE INTERNA", C13: "Pressa", D13: "SI", E13: 1,
+    F13: "pz/min", I13: 0, L13: 60, M13: 250, D5: 500,
+  };
+  const batch = {
+    source: {fileName:"gamma.xlsx",sha256:"a".repeat(64)},
+    version: 2 as const, confirmed: true as const,
+    sheets: [{name:"000123", values, revision:null}],
+  };
+  it("richiede conferma e approvazione separata prima di una nuova revisione", async () => {
+    const api = cycleRouter.createCaller(ctx());
+    expect(await api.standardMatches(["000123"])).toEqual([{name:"000123"}]);
+    await expect(api.saveStandardBatch({...batch,confirmed:false as true})).rejects.toThrow();
+    expect(state.cycles).toHaveLength(0);
+    await api.saveStandardBatch(batch);
+    const original = structuredClone(state.cycles[0]);
+    const current=(await api.standardMatches(["000123"]))[0].current!;
+    expect(current.id).toBe(original.id);
+    await expect(api.saveStandardBatch(batch)).rejects.toThrow(/autorizzare/);
+    const revision = {id:current.id,token:current.token,approved:true as const};
+    const next = {...batch,sheets:[{...batch.sheets[0],revision,values:{...values,B3:"Bandella modificata",B6:500}}]};
+    await expect(api.saveStandardBatch({...batch,sheets:[{...batch.sheets[0],revision}]})).rejects.toThrow(/Nessuna modifica/);
+    await expect(api.saveStandardBatch(next)).resolves.toMatchObject([{rev:2}]);
+    await expect(api.saveStandardBatch(next)).rejects.toThrow(/Archivio cambiato/);
+    expect(state.cycles).toHaveLength(2);
+    expect(state.cycles[0]).toEqual(original);
+    const reopened=parseCycleRow(state.cycles[1]);
+    expect(reopened.rootId).toBe(original.id);
+    expect(reopened.codice).toBe("000123");
+    expect(reopened._extra.provenienza_import_excel_standard).toMatchObject({fileName:"gamma.xlsx",foglio:"000123",version:2,setupRule:"VOCE"});
+    expect(reopened.costo_standard).toBeCloseTo(0.0768,12);
+    expect(ricalcolaCiclo({...reopened,lotto:"1000"}).costo_standard).toBeCloseTo(0.0768,12);
+  });
+  it("valida tutti i fogli prima delle scritture e rifiuta i duplicati",async()=>{
+    const api=cycleRouter.createCaller(ctx());
+    const first={...batch.sheets[0],name:"BAND100"};
+    for (const second of [{...first,name:"band100"},{...first,name:"BAND200",values:{...values,B6:0}}]){
+      await expect(api.saveStandardBatch({...batch,sheets:[first,second]})).rejects.toThrow();
+    }
+    expect(state.transactions).toBe(0);
+    expect(state.cycles).toHaveLength(0);
+  });
+  it("annulla tutto se il secondo inserimento fallisce, incluse le ricevute",async()=>{
+    const api=cycleRouter.createCaller(ctx());
+    const multi={...batch,sheets:[batch.sheets[0],{...batch.sheets[0],name:"BAND150"}]};
+    const insert=db.insert;
+    const spy=vi.spyOn(db,"insert");
+    let calls=0;
+    spy.mockImplementation((t:unknown)=>{
+      if(++calls===4)throw Error("secondo inserimento fallito");
+      return insert(t);
+    });
+    try{await expect(api.saveStandardBatch(multi)).rejects.toThrow(/secondo inserimento/);}
+    finally{spy.mockRestore();}
+    expect(state.receipts).toHaveLength(0);
+    expect(state.cycles).toHaveLength(0);
+    expect(await api.saveStandardBatch(multi)).toHaveLength(2);
+  });
+});

@@ -160,6 +160,14 @@ export function helpFor(title:string,path:string,kind:string,formula?:string,hin
   const name=title.trim(), key=name.toLocaleLowerCase("it");
   const section=path.split("/")[1];
   const result=(description:string,example?:string):HelpTopic=>({title:name,description,example,formula});
+  if(section==="cicli"){
+    if(/scarica modello excel/.test(key))return result("Scarica un file con 20 schede per simulare i costi senza connessione. Rinomina ogni scheda usata con il codice articolo e compila le celle azzurre. Lascia intatte quelle che non usi.", "Per due bandelle di lunghezze diverse usa BAND100 e BAND150. DDCost le riconoscerà come due cicli separati.");
+    if(/importa excel|workbook excel/.test(key))return result("Scegli il modello compilato per confrontare i risultati e decidere quali cicli salvare. I file storici aprono il percorso guidato.");
+    if(/seleziona solo i nuovi codici/.test(key))return result("Seleziona in blocco i fogli validi senza corrispondenze in archivio. Per ogni codice già presente puoi poi autorizzare una nuova revisione.");
+    if(/autorizzo una nuova revisione/.test(key))return result("Aggiunge una revisione solo dopo la conferma finale. La revisione precedente resta in archivio e i preventivi collegati conservano i loro dati.");
+    if(/salva cicli selezionati/.test(key))return result("Ricontrolla i codici e salva insieme le schede selezionate dopo la conferma. Se una scheda non supera i controlli, il salvataggio viene annullato per tutte.");
+    if(/simulazioni e dati del foglio/.test(key))return result("Confronta i prezzi per i lotti alternativi e verifica ogni valore inserito attraverso il suo indirizzo Excel.");
+  }
   if(balance){
     if(key==="applica")return result("Trasferisce i prezzi proposti al preventivo. Il salvataggio del documento resta separato. Per annullare il riequilibrio puoi ripristinare i prezzi originali.");
     if(key==="rimuovi gruppo")return result("Annulla la ripartizione di questo gruppo e libera i suoi prodotti. Il preventivo mantiene tutte le righe.");

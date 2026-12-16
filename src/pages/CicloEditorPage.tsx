@@ -38,7 +38,7 @@ import {
   parseCycleRow,
   serializeCycleDataJson,
 } from "@/types/cycle";
-import { ricalcolaCiclo, calcolaCostoRiga, costoRigaGerarchico } from "@/lib/cycle-calculator";
+import { cycleSetupMode, ricalcolaCiclo, calcolaCostoRiga, costoRigaGerarchico } from "@/lib/cycle-calculator";
 import { adjacentSibling, attachToAssembly, appendChildToAssembly, canAddChild, copyRowToEnd, detachFromAssembly, hierarchyNumberLabels, orderedHierarchy, removeLeaf, moveRowAmongSiblings, childrenOf } from "@/lib/cycle-hierarchy";
 import { calculateSaleMargins, explainSalePrice, parseMarketPrice } from "@/lib/cycle-price-margins";
 import { copyCycleAsNewDraft } from "@/lib/cycle-copy";
@@ -226,7 +226,7 @@ export default function CicloEditorPage() {
     return ricalcolaCiclo({
       ...model,
       righe:model.righe.map((r,i)=>simulationExcluded.has(i)?{...r,considera:false}:r),
-    }, "max", cycleLotForcedSimulationRows);
+    }, cycleSetupMode(model), cycleLotForcedSimulationRows);
   }, [model, simulationExcluded, cycleLotForcedSimulationRows]);
 
   const cycleRowLotReferences = model.righe.flatMap((row, index) => {
@@ -856,8 +856,8 @@ export default function CicloEditorPage() {
                   const cost = (simulationExcluded.has(i) || disabledAncestor)
                     ? 0
                     : inAssembly
-                      ? costoRigaGerarchico(displayed,i,simulatedModel.costo_lavoro_min,simulatedModel.lotto)
-                      : calcolaCostoRiga(displayed[i],simulatedModel.costo_lavoro_min,simulatedModel.lotto);
+                      ? costoRigaGerarchico(displayed,i,simulatedModel.costo_lavoro_min,simulatedModel.lotto,cycleSetupMode(model))
+                      : calcolaCostoRiga(displayed[i],simulatedModel.costo_lavoro_min,simulatedModel.lotto,cycleSetupMode(model));
                   const canSimulate = (parentIndex==null || model.righe[parentIndex]?.assembly_auto === true) && r.considera !== false && (r.categoria !== "SPESA ATTREZZATURA DEDICATA" || r.considera === true);
                   const canEdit = !isReadOnly || isNew;
                   const rowHasChildren=childrenOf(model.righe,i).length>0;
@@ -1123,7 +1123,8 @@ export default function CicloEditorPage() {
         <div className="bg-white rounded-xl border border-slate-200 p-6">
           <h2 className="text-sm font-semibold text-slate-700 mb-4">Simulazioni per Lotto</h2>
           <p className="text-xs text-slate-500 mb-3">
-            Per ogni lotto puoi scegliere separatamente: di norma la quota di attrezzaggio è divisa per il maggiore tra Lotto Voce e lotto simulato; con il pulsante si usa Lotto Voce solo per quella simulazione. Se Lotto Voce manca o vale zero, si usa il lotto simulato. Attrezzaggio vuoto o zero: nessun costo. Questa anteprima non modifica i dati archiviati.
+            {cycleSetupMode(model) === "row" ? "Regola VOCE salvata nel ciclo. Il costo di attrezzaggio viene diviso per il lotto voce se positivo, altrimenti per il lotto simulato." : <>
+            Per ogni lotto puoi scegliere separatamente: di norma la quota di attrezzaggio è divisa per il maggiore tra Lotto Voce e lotto simulato; con il pulsante si usa Lotto Voce solo per quella simulazione. Se Lotto Voce manca o vale zero, si usa il lotto simulato. Attrezzaggio vuoto o zero: nessun costo. Questa anteprima non modifica i dati archiviati.</>}
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -1147,7 +1148,7 @@ export default function CicloEditorPage() {
                       <td className="px-3 py-2 text-right font-mono">
                         <div className="flex flex-col items-end gap-1">
                           <span>{formatMoney(s.attrezzaggio_pz)}<FormulaTooltip label={`Quota attrezzaggio per pezzo al lotto ${s.lotto}`} formula={CALCULATION_FORMULAS.cycle.setupPerPiece}/></span>
-                          {hasSetupRowsWithReferenceLot && (
+                          {hasSetupRowsWithReferenceLot && cycleSetupMode(model) !== "row" && (
                             <button
                               type="button"
                               aria-pressed={cycleLotForcedSimulationRows.has(i)}
