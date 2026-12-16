@@ -269,6 +269,7 @@ export function buildQuotePdfFile(
     /** Pagine-allegato rasterizzate, inserite tra il preventivo e le condizioni
      * di vendita (sempre in coda). Assente/vuoto → documento invariato. */
     attachmentPages?: QuotePdfAttachmentPage[];
+    productImages?: Record<string, Omit<QuotePdfAttachmentPage,"caption">>;
   } = {},
 ): QuotePdfFile {
   const quote = refreshQuoteSeriesRal(quoteInput);
@@ -428,6 +429,10 @@ export function buildQuotePdfFile(
   c.y += 12.75; // bordo superiore della tabella (h2 margin-bottom + margin table)
   tableHeader();
 
+  // Share the PDF image resource for repeated lots. Only regular attachments
+  // are rendered on individual pages at the end of the document.
+  const resources = [...(options.attachmentPages ?? [])];
+  const pictureIds = new Map<string,number>();
   let anySpecial = false;
   products.forEach((product, index) => {
     const productLines: ProductLine[] = [];
@@ -482,7 +487,14 @@ export function buildQuotePdfFile(
     }
     // La riga non si spezza mai (come tr{break-inside:avoid} della stampa):
     // se non entra nella pagina corrente si riparte con l'intestazione.
-    const rowHeight = ROW_TOP + (Math.max(productLines.length, unitLines.length, 1) - 1) * ROW_PITCH + ROW_BOTTOM;
+    const key = product.immagine_prodotto;
+    const picture = key ? options.productImages?.[key] : undefined;
+    if (key && !picture) throw new Error(`Immagine del prodotto ${index+1} non disponibile. Riprova prima di inviare il PDF.`);
+    const scale = picture ? Math.min((COL.product-2*CELL_PAD)/picture.imageWidth, 108/picture.imageHeight, 1) : 0;
+    const pictureHeight = picture ? picture.imageHeight*scale : 0;
+    const textHeight = (Math.max(1,productLines.length)-1)*ROW_PITCH;
+    const rowHeight = ROW_TOP + Math.max(textHeight + (picture ? 7+pictureHeight : 0),
+      (unitLines.length-1)*ROW_PITCH) + ROW_BOTTOM;
     c.ensureSpace(rowHeight, tableHeader);
     const top = c.y;
     const firstBaseline = top + ROW_TOP;
@@ -500,6 +512,10 @@ export function buildQuotePdfFile(
       }
       ly += ROW_PITCH;
     });
+    if (picture) {
+      if (!pictureIds.has(key)) pictureIds.set(key, resources.push({...picture,caption:""})-1);
+      c.image("Att"+pictureIds.get(key), BX[1]+CELL_PAD, firstBaseline+textHeight+7, picture.imageWidth*scale, pictureHeight);
+    }
     let uy = firstBaseline;
     for (const line of unitLines) { c.textRight(BX[4] - CELL_PAD, uy, line, { size: 10 }); uy += ROW_PITCH; }
     if (qtyText) c.textRight(BX[3] - CELL_PAD, firstBaseline, qtyText, { size: 10 });
@@ -629,7 +645,7 @@ export function buildQuotePdfFile(
   // che restano SEMPRE l'ultima pagina, una sola volta (regola invariata).
   renderAttachmentPages(c, options.attachmentPages ?? []);
   renderSaleConditionsPage(c);
-  return { bytes: assemblePdf(c.pages, options.attachmentPages ?? []), fileName };
+  return { bytes: assemblePdf(c.pages, resources), fileName };
 }
 
 /**

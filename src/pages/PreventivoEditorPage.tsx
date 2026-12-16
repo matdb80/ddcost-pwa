@@ -1,3 +1,4 @@
+import QuoteProductImage, {useProductImages} from "@/components/QuoteProductImage";
 import {useQuotePreparation} from "@/components/QuotePreparation";
 import QuoteBalance from "@/components/QuoteBalance";
 import {groupFor, balanceGroups, commercialUnit} from "@/lib/quote-balance";
@@ -129,10 +130,10 @@ function QuoteCopyEditor({sourceId}:{sourceId:number}) {
     return <Layout><p role="alert">{err instanceof Error ? err.message : "Preventivo non leggibile."}</p>
       <Link to="/preventivi">Torna all’elenco</Link></Layout>;
   }
-  return <PreventivoEditor initialCopy={initial}/>;
+  return <PreventivoEditor initialCopy={initial} imageSourceId={sourceId}/>;
 }
 
-function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
+function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocument;imageSourceId?:number}) {
   const { id } = useParams();
   const navigate = useNavigate();
   const isNew = !id;
@@ -190,6 +191,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
   const groupsQuery = trpc.productGroup.list.useQuery();
   const createGroup = trpc.productGroup.create.useMutation();
   const utils = trpc.useUtils();
+  const images = useProductImages(key=>utils.quoteAttachment.productImage.fetch({quoteId:imageSourceId??numericId,key},{staleTime:Infinity}),!!imageSourceId);
   const { data, isLoading } = trpc.quote.get.useQuery({ id:numericId }, { enabled: !isNew && numericId > 0, refetchOnWindowFocus: false });
   const create = trpc.quote.create.useMutation();
   const overwrite = trpc.quote.update.useMutation();
@@ -348,7 +350,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       if(key==="lavoro_h" && typeof value==="number" && !isFixedPrice(prodotti[index]))return alignSingleLabor(next,value);
       return key==="a_forfait" || key==="prodotto_di_serie" ? alignSingleLabor(next) : next;
     });
-    if (!["gruppo_merceologico","materiale_prodotto","codice","descrizione","nero_standard_goffrato"].includes(key) ||
+    if (!["gruppo_merceologico","materiale_prodotto","codice","descrizione","immagine_prodotto","nero_standard_goffrato"].includes(key) ||
         (key==="materiale_prodotto" && doc.prodotti[index]?.costo_materiale_noto===false) ||
         // v23: con un RAL di documento attivo il codice determina l'aliquota del
         // supplemento (famiglia, materiale, finitura): cambiarlo — a mano o col
@@ -425,6 +427,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
         sourceId:draftIdRef.current??(!isNew?numericId:undefined),
         client:String(doc.cliente??""),
         reference:String(doc.riferimento_preventivo??""),
+        productImages:await images.uploads(doc),
         dataJson:JSON.stringify({...alignSingleLabor(doc),tempo_preparazione:time,stato_preventivo:"bozza"}),
       });
       work.recorded(time);
@@ -605,6 +608,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
         revision: data?.rev,
         hideDocumentTotal: hideDocumentTotalInPdf,
         includePreparation: choice.include,
+        productImages:await images.pdf(computed),
         attachmentPages,
       });
       return new File([pdf.bytes.buffer as ArrayBuffer], pdf.fileName, { type: "application/pdf" });
@@ -730,6 +734,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
         clientNotes: String(computed.note_cliente ?? ""),
         supplierNotes: String(computed.note_fornitori ?? ""),
         summary: String(computed.summary ?? ""),
+        productImages:await images.uploads(computed),
         dataJson: json,
       };
       if(draftIdRef.current!==null){
@@ -784,6 +789,11 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
   if (!isNew && isLoading) return <Layout><p>Caricamento preventivo...</p></Layout>;
   if (!isNew && !data) return <Layout><p>Preventivo non trovato.</p><Link to="/preventivi">Torna all'elenco</Link></Layout>;
   const locked = (readOnly && !isNew) || copyingProduct;
+  const imageControl = (index:number) => <QuoteProductImage index={index} images={images} imageKey={doc.prodotti[index]?.immagine_prodotto}
+    locked={locked || draftSaving || create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending} onChange={key=>{
+      if(!work.running)work.resume();
+      updateProduct(index,"immagine_prodotto",key);
+    }}/>;
   const legacyCostModel = !(Number(doc.costi_comuni_versione) >= 2);
   const sharedTreatmentMode=treatmentMode(doc);
   const singleRow=singleLaborRow(doc);
@@ -871,7 +881,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
       {ralUpgradeNotice&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm">Supplementi RAL aggiornati anche per i prodotti di serie. Controlla il nuovo totale e salva il preventivo per registrare la correzione.</div>}
       {quoteCostCompleteness(doc).issues.length>0&&<div role="note" className="rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950"><strong>Attribuzione dei costi incompleta</strong><ul>{quoteCostCompleteness(doc).issues.map(issue=><li key={issue}>{issue}</li>)}</ul></div>}
       {wizardMode ? (
-        <QuoteMobileWizard balanceControl={balanceControl}
+        <QuoteMobileWizard imageControl={imageControl} balanceControl={balanceControl}
           doc={doc} preview={preview} locked={locked} isNew={isNew}
           numericId={numericId} isSavedDraft={isSavedDraft}
           groups={groupsQuery.data??[]} loadingGroups={groupsQuery.isLoading}
@@ -1162,6 +1172,7 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
               </label>
             </div>
             <div className="flex items-center gap-2">
+            {isFixedPrice(p) && imageControl(index)}
             {!locked&&<QuoteProductOrder index={index} count={doc.prodotti.length} disabled={draftSaving} onMoveTo={target=>moveProductTo(index,target)}/>}
             {!locked&&<button type="button" aria-label={`Copia prodotto ${index+1}`} title="Copia subito sotto, con nuova quantità e nuovo codice temporaneo" className="rounded p-1 hover:bg-white/30" onClick={()=>void copyProduct(index)}><Copy size={17}/></button>}
             {!locked && doc.prodotti.length > 1 && <button title="Rimuovi prodotto" className="rounded p-1 text-red-950 hover:bg-white/30" onClick={()=>removeProduct(index)}><Trash2 size={17}/></button>}
@@ -1172,13 +1183,16 @@ function PreventivoEditor({initialCopy}:{initialCopy?:QuoteDocument}) {
             <div className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] gap-2">
             {quantityField(p,index,true)}
             <div className="flex min-w-0 flex-col gap-1 text-xs">
-              <div className="quote-code-label flex h-7 items-center justify-between gap-1">
+              <div className="quote-code-label flex min-h-7 flex-wrap items-center justify-between gap-1">
                 <label htmlFor={"product-code-"+index} className="font-medium">Codice articolo</label>
+                <div className="flex shrink-0 items-center gap-1">
+                {imageControl(index)}
                 <TemporaryProductCode disabled={locked} ral={doc.verniciatura_ral??null} onApply={(code,ral)=>{
                   updateProduct(index,"codice",code.code); updateProduct(index,"codice_temporaneo",code);
                   updateProduct(index,"materiale_prodotto",({I:"ferro",X:"inox","6":"inox",B:"ottone",A:"alluminio"} as Record<string,string>)[code.material]);
                   update("verniciatura_ral",ral,true);
                 }}/>
+                </div>
               </div>
               <ArticleCodeInput id={"product-code-"+index} className={compactInputClass+" "+normalInputClass} disabled={locked} value={p.codice??""}
                 protectedPrefix={!doc.verniciatura_ral?manualTemporaryCodePrefix(p.codice_temporaneo):null}

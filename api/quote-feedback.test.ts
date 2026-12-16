@@ -7,6 +7,9 @@ import type {Quote} from "@db/schema";
 
 const connection=vi.hoisted(()=>({db:undefined as any}));
 vi.mock("./queries/connection",()=>({getDb:()=>connection.db}));
+import {quoteAttachmentRouter} from "./quote-attachment-router";
+import {decodeProductImage} from "./quote-product-images";
+import {QUOTE_LOGO_JPEG_BASE64 as jpeg} from "../src/lib/ddf-logo-asset";
 import {quoteRouter} from "./quote-router";
 import {offerRouter} from "./offer-router";
 import {productGroupRouter} from "./product-group-router";
@@ -15,6 +18,7 @@ import {withCostCompleteness} from "../src/lib/quote-cost-completeness";
 // Transactional in-memory adapter: exercises the real routers and shared allocator.
 // Row locking/rollback are simulated here, not a claim of a live TiDB test.
 class Store {
+  images:any[]=[];
   quotes:any[]=[];
   offers:any[]=[];
   groups:any[]=[{id:1,name:"Bandelle"}];
@@ -29,7 +33,7 @@ class Store {
   private filter(rows:any[],condition?:SQL){
     if(!condition)return rows;
     const {sql,params}=this.dialect.sqlToQuery(condition);
-    const fields=[...sql.matchAll(/`(?:quotes|commercial_offers|product_groups)`\.`(id|userId|rootId)` = \?/g)].map(m=>m[1]);
+    const fields=[...sql.matchAll(/`(?:quotes|commercial_offers|product_groups|quote_attachments)`\.`(id|userId|rootId|mimeType|sha256)` = \?/g)].map(m=>m[1]);
     if(!fields.length)return rows;
     return rows.filter(row=>{
       const matches=fields.map((field,i)=>row[field]===params[i]);
@@ -42,7 +46,7 @@ class Store {
       transaction:async(fn:(tx:any)=>Promise<unknown>)=>{
         let release!:()=>void;
         const prior=store.tail;store.tail=new Promise<void>(r=>release=r);await prior;
-        const snapshot=structuredClone({quotes:store.quotes,offers:store.offers,counter:store.counter,groups:store.groups});
+        const snapshot=structuredClone({images:store.images,quotes:store.quotes,offers:store.offers,counter:store.counter,groups:store.groups});
         try{return await fn(store.adapter(true));}
         catch(e){Object.assign(store,snapshot);throw e;}
         finally{release();}
@@ -64,13 +68,13 @@ class Store {
         const q:any={from:(t:any)=>{name=store.table(t);return q;},where:(c:SQL)=>{condition=c;return q;},
           orderBy:()=>q,limit:(n:number)=>{limit=n;return q;},for:()=>{expect(inTransaction).toBe(true);return q;},
           then:(resolve:any,reject:any)=>{
-            const rows=name==="product_groups"?store.groups:name==="quotes"?store.quotes:store.offers;
+            const rows=name==="product_groups"?store.groups:name==="quote_attachments"?store.images:name==="quotes"?store.quotes:store.offers;
             return Promise.resolve(structuredClone([...store.filter(rows,condition)].sort((a,b)=>(b.rev??1)-(a.rev??1)||b.id-a.id).slice(0,limit))).then(resolve,reject);
           }};return q;
       },
       insert:(t:any)=>({values:async(values:any)=>{
         const name=store.table(t);if(store.failInsert===name){store.failInsert="";throw new Error("Insert failed");}
-        const rows=name==="quotes"?store.quotes:store.offers;
+        const rows=name==="quote_attachments"?store.images:name==="quotes"?store.quotes:store.offers;
         const id=Math.max(0,...rows.map(r=>r.id))+1;
         rows.push({id,createdAt:new Date(),updatedAt:new Date(),...values});return [{insertId:id}];
       }}),
@@ -560,4 +564,52 @@ it("preserves partial preparation history on overwrite, revision, draft and comp
   expect(JSON.parse(store.quotes.find(q=>q.id===draft.id).dataJson).tempo_preparazione.partial).toBe(true);
   await caller().finalizeDraft({draftId:draft.id,...payload(timed(300000))});
   expect(store.quotes.map(q=>JSON.parse(q.dataJson).tempo_preparazione.partial)).toEqual([true,true,true]);
+});
+
+describe("immagini dei prodotti del preventivo",()=>{
+  const key=decodeProductImage(jpeg).sha256;
+  const withPicture=()=>{
+    const d=doc();
+    Object.assign(d.prodotti[0],{immagine_prodotto:key});
+    return d;
+  };
+  it("salva e completa la bozza, conserva la foto nella revisione originale e la isola dagli allegati",async()=>{
+    const d=withPicture();
+    const draft=await caller().saveDraft({dataJson:JSON.stringify(d),productImages:[jpeg]});
+    await caller().saveDraft({sourceId:draft.id,dataJson:JSON.stringify(d),productImages:[jpeg]});
+    await caller().finalizeDraft({draftId:draft.id,...payload(d)});
+    expect(store.images).toHaveLength(1);
+    expect(store.quotes[0].dataJson).not.toContain(jpeg);
+    expect(store.quotes[0]).not.toHaveProperty("productImages");
+    const api=quoteAttachmentRouter.createCaller(context());
+    const quoteId=draft.id,id=store.images[0].id;
+    const next=await caller().saveRevision({sourceId:quoteId,...payload()});
+    await expect(api.productImage({quoteId,key})).resolves.toEqual(jpeg);
+    await expect(api.productImage({quoteId:next.id,key})).rejects.toMatchObject({code:"NOT_FOUND"});
+    await expect(api.list({quoteId})).resolves.toEqual([]);
+    await expect(api.remove({quoteId,id})).rejects.toMatchObject({code:"NOT_FOUND"});
+    await expect(api.setIncludeInPdf({quoteId,id,include:true})).rejects.toMatchObject({code:"NOT_FOUND"});
+    await expect(api.get({quoteId,id})).rejects.toMatchObject({code:"NOT_FOUND"});
+  });
+  it("annulla il salvataggio se manca un’immagine, è corrotta o non si può scrivere",async()=>{
+    const create={...payload(withPicture()),targetTotal:undefined};
+    await expect(caller().create(create)).rejects.toThrow(/mancante/);
+    await expect(caller().create({...create,productImages:["AAAA"]})).rejects.toThrow(/non valida/);
+    store.failInsert="quote_attachments";
+    await expect(caller().create({...create,productImages:[jpeg]})).rejects.toThrow("Insert failed");
+    expect(store.quotes).toHaveLength(0);
+    expect(store.counter).toBe(0);
+    expect(store.images).toHaveLength(0);
+  });
+  it("gestisce copia e sovrascrittura senza riutilizzare implicitamente l’archivio di un altro preventivo",async()=>{
+    const create={...payload(withPicture()),targetTotal:undefined,productImages:[jpeg]};
+    const one=await caller().create(create);
+    const two=await createQuote();
+    const expectedToken=quoteWriteToken(store.quotes[1]);
+    const changes={id:two.id,expectedToken,...payload(withPicture())};
+    await expect(caller().update(changes)).rejects.toThrow(/mancante/);
+    await caller().update({...changes,productImages:[jpeg]});
+    expect(store.images.map(row=>row.rootId)).toEqual([one.id,two.id]);
+    expect(store.quotes.every(q=>!q.productImages)).toBe(true);
+  });
 });

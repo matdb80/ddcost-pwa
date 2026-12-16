@@ -48,6 +48,7 @@ type Props={
   balanceControl?:ReactNode;
   attachments?:ReactNode;
   ralSettings?:ReactNode;
+  imageControl?:(index:number)=>ReactNode;
   onTemporaryCode?:(index:number,code:GeneratedProductCode,ral:RalOptions|null)=>void;
   preview:QuoteDocument|null;
   locked:boolean;
@@ -263,7 +264,10 @@ export default function QuoteMobileWizard(props:Props){
       <h1 className="mt-6 text-xl font-bold leading-tight">{current.title}</h1>
       <p className="mt-2 text-sm leading-relaxed text-slate-600">{current.hint}</p>
       {product && isNaturalTemporaryCode(product.codice) && <p className="mt-3 text-sm text-slate-600">Grezzo/naturale · senza verniciatura</p>}
-      {productIndex!==undefined && !isFixedPrice(product) && (field==="codice" || field==="descrizione") && props.onTemporaryCode && <TemporaryProductCode disabled={locked} ral={doc.verniciatura_ral??null} onApply={(code,ral)=>props.onTemporaryCode!(productIndex,code,ral)}/>}
+      {productIndex!==undefined && (field==="codice" || field==="descrizione") && <div className="flex flex-wrap items-center gap-2">
+        {props.imageControl?.(productIndex)}
+        {!isFixedPrice(product) && props.onTemporaryCode && <TemporaryProductCode disabled={locked} ral={doc.verniciatura_ral??null} onApply={(code,ral)=>props.onTemporaryCode!(productIndex,code,ral)}/>}
+      </div>}
       <div className="mt-5">
         {current.id==="riepilogo" ? (
           <div className="space-y-4">
@@ -326,6 +330,7 @@ export default function QuoteMobileWizard(props:Props){
                 {/* v23/v24: supplemento RAL sotto ogni riga — «da calcolare», dettaglio dal motore o motivo di esclusione (forfait incluso) */}
                 {doc.verniciatura_ral &&
                   <RalRowSupplement product={p} calculated={preview?.prodotti?.[i]} ral={doc.verniciatura_ral} showFinal={false} className="basis-full text-xs text-slate-600"/>}
+                {props.imageControl?.(i)}
                 {!locked && orderButtons(i)}
                 {!locked && doc.prodotti.length>1 && <button type="button"
                   aria-label={`Elimina prodotto ${i+1}`}

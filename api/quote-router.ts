@@ -1,3 +1,4 @@
+import { productImagesInput, saveProductImages } from "./quote-product-images";
 import {needsSeriesRalRefresh} from "../src/lib/quote-series-ral-refresh";
 import {lockGroupCatalog} from "./product-group-rename";
 import {withCostCompleteness} from "../src/lib/quote-cost-completeness";
@@ -227,6 +228,7 @@ export const quoteRouter = createRouter({
         clientNotes: z.string().optional(),
         supplierNotes: z.string().optional(),
         summary: z.string().optional(),
+        productImages: productImagesInput,
         dataJson: z.string().optional(),
       })
     )
@@ -237,12 +239,14 @@ export const quoteRouter = createRouter({
         input.dataJson=await validateQuoteClassifications(input.dataJson,tx);
         const number = await reserveCommercialDocumentNumber(tx);
         const document = { ...JSON.parse(input.dataJson!), numero_preventivo: number, rev: 1, stato_preventivo: "completo" };
+        const { productImages, ...fields } = input;
         const result = await tx.insert(quotes).values({
-          userId: ctx.user.id, ...input, dataJson: JSON.stringify(document), rootId: null, rev: 1,
+          userId: ctx.user.id, ...fields, dataJson: JSON.stringify(document), rootId: null, rev: 1,
         });
         const id = Number(result[0].insertId);
         await tx.update(quotes).set({ rootId: id, dataJson: JSON.stringify({ ...document, root_id: id }) })
           .where(eq(quotes.id, id));
+        await saveProductImages(tx, id, ctx.user.id, document, productImages);
         return { id, number };
       });
     }),
@@ -258,6 +262,7 @@ export const quoteRouter = createRouter({
       sourceId: z.number().int().positive().optional(),
       client: z.string().max(255).default(""),
       reference: z.string().max(255).default(""),
+      productImages: productImagesInput,
       dataJson: z.string().min(2).max(62000),
     }))
     .mutation(async ({ctx,input})=>{
@@ -313,6 +318,7 @@ export const quoteRouter = createRouter({
           await tx.update(quotes).set(common).where(and(
             eq(quotes.id,source.id),eq(quotes.userId,ctx.user.id)
           ));
+          await saveProductImages(tx, rootId!, ctx.user.id, document, input.productImages);
           return {id:source.id,rev:revision,rootId:rootId!,isDraft:true};
         }
         const result=await tx.insert(quotes).values({
@@ -324,6 +330,7 @@ export const quoteRouter = createRouter({
             ...numberedDocument,stato_preventivo:"bozza",root_id:id,rev:revision,
           })}).where(eq(quotes.id,id));
         }
+        await saveProductImages(tx, rootId??id, ctx.user.id, document, input.productImages);
         return {id,rev:revision,rootId:rootId??id,isDraft:true};
       });
     }),
@@ -344,6 +351,7 @@ export const quoteRouter = createRouter({
       clientNotes:z.string().optional(),
       supplierNotes:z.string().optional(),
       summary:z.string().optional(),
+      productImages: productImagesInput,
       dataJson:z.string().min(2).max(62000),
     }))
     .mutation(async({ctx,input})=>{
@@ -369,13 +377,14 @@ export const quoteRouter = createRouter({
         const lastFinal=latestCompletedQuotePerRoot(previous.map(q=>({
           ...q,totalFinal:q.totalFinal===null?null:String(q.totalFinal),
         })))[0];
-        const {draftId,...changes}=input;
+        const {draftId,productImages,...changes}=input;
         await tx.update(quotes).set({
           ...changes,
           dataJson:JSON.stringify({...preserveQuoteHistory(doc, source.dataJson),stato_preventivo:"completo",
             esito_commerciale:lastFinal?.outcome??readQuoteOutcome(source.dataJson),
             root_id:rootId,rev:source.rev??1}),
         }).where(and(eq(quotes.id,draftId),eq(quotes.userId,ctx.user.id)));
+        await saveProductImages(tx, rootId, ctx.user.id, doc, productImages);
         return {id:draftId,rev:source.rev??1,rootId:source.rootId??source.id};
       });
     }),
@@ -393,6 +402,7 @@ export const quoteRouter = createRouter({
       numProducts: z.number().int().positive().optional(),
       generalNotes: z.string().optional(), clientNotes: z.string().optional(),
       supplierNotes: z.string().optional(), summary: z.string().optional(),
+      productImages: productImagesInput,
       dataJson: z.string().min(2).max(62000),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -406,7 +416,7 @@ export const quoteRouter = createRouter({
         if (quoteIsDraft(source.dataJson)) throw new Error("Per una bozza usare Completa preventivo");
         if (quoteWriteToken(source) !== input.expectedToken)
           throw new TRPCError({code:"CONFLICT", message:"Il preventivo è stato modificato nel frattempo. Riaprilo prima di sovrascriverlo."});
-        const { id, expectedToken: _token, ...changes } = input;
+        const { id, expectedToken: _token, productImages, ...changes } = input;
         const document = preserveQuoteHistory(JSON.parse(input.dataJson), source.dataJson);
         const dataJson = JSON.stringify({ ...document, stato_preventivo:"completo",
           root_id:source.rootId??source.id, rev:source.rev??1,
@@ -415,6 +425,7 @@ export const quoteRouter = createRouter({
         await tx.update(quotes).set({...changes, dataJson}).where(and(
           eq(quotes.id,id),eq(quotes.userId,ctx.user.id)
         ));
+        await saveProductImages(tx, source.rootId??source.id, ctx.user.id, document, productImages);
         return {id,rootId:source.rootId??source.id,rev:source.rev??1,dataJson};
       });
     }),
@@ -436,6 +447,7 @@ export const quoteRouter = createRouter({
       clientNotes: z.string().optional(),
       supplierNotes: z.string().optional(),
       summary: z.string().optional(),
+      productImages: productImagesInput,
       dataJson: z.string().min(2),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -503,6 +515,7 @@ export const quoteRouter = createRouter({
           summary: changes.summary ?? source.summary,
           dataJson: patchedJson,
         });
+        await saveProductImages(tx, rootId, ctx.user.id, json, input.productImages);
         return { id: Number(result[0].insertId), rev: nextRev, rootId };
       });
     }),
