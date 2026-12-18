@@ -167,14 +167,15 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   const hasStandardProducts=(doc.prodotti as Product[]).some(p=>!isFixedPrice(p));
   const [hideDocumentTotalInPdf, setHideDocumentTotalInPdf] = useState(false);
   const [error, setError] = useState("");
+  const [saveAttempt,setSaveAttempt]=useState(0);
   const errorAlertRef = useRef<HTMLDivElement>(null);
   // R1 (TKT-20261119-86210001): il banner di errore principale sta in cima a una
   // pagina lunga; quando un'operazione (es. copia prodotto) fallisce mentre
   // l'utente è sceso sulle righe, l'errore deve essere portato nel viewport.
   useEffect(()=>{
     if(error)errorAlertRef.current?.scrollIntoView?.({behavior:"smooth",block:"center"});
-  },[error]);
-  const [renamedEditToken,setRenamedEditToken]=useState<string>();
+  },[error,saveAttempt]);
+  const [editToken,setEditToken]=useState<string>();
   const [copyMessage, setCopyMessage] = useState("");
   // v16: costruzione del PDF cliente con allegati (rasterizzazione asincrona)
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -205,7 +206,9 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   const saveDraftMutation=trpc.quote.saveDraft.useMutation();
   const finalizeDraftMutation=trpc.quote.finalizeDraft.useMutation();
   useEffect(() => {
-    if (!data || isNew) return;
+    // A reconnect or a late query result must not replace the editable snapshot.
+    // Keep its token, so the server can still reject a concurrent overwrite.
+    if (!data || isNew || !readOnly) return;
     try {
       const parsed: QuoteDocument = normalizeDocumentTemporaryCodes(JSON.parse(data.dataJson || "{}"),"prodotti");
       if (!Array.isArray(parsed.prodotti)) throw new Error("Formato storico non riconosciuto");
@@ -227,7 +230,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
         parsed.oggetti_modifica_personalizzati = Array.from(catalogSet);
       }
       treatmentApprovals.current.clear();
-      setRenamedEditToken(undefined);
+      setEditToken(data.editToken);
       let corrected=parsed,refreshError="";
       try{corrected=refreshQuoteSeriesRal(parsed);}catch(e){refreshError=(e as Error).message;}
       setRalUpgradeNotice(corrected!==parsed);
@@ -253,9 +256,10 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   const changed=isNew
     ? JSON.stringify(doc)!==JSON.stringify(newQuoteWithClientNote())
     : Boolean(data) && ((!readOnly && oldAllocation) || JSON.stringify(doc)!==baseline);
+  const isSavedDraft=doc.stato_preventivo==="bozza";
+  const hasSavableChanges=isNew || changed || work.unrecorded || isSavedDraft;
   const hasPendingLocalInput=Boolean(newGroupIndex!==null&&newGroupName.trim())||wizardLocalDirty;
   const unsavedChanges=work.unrecorded||(changed && (isNew || !readOnly))||hasPendingLocalInput;
-  const isSavedDraft=doc.stato_preventivo==="bozza";
   const blocker=useBlocker(({currentLocation,nextLocation})=>
     unsavedChanges && !allowLeaveRef.current &&
     (currentLocation.pathname!==nextLocation.pathname ||
@@ -327,7 +331,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
   const groupRenamed=(result:GroupRenameResult)=>{
     const apply=(d:QuoteDocument)=>({...d,prodotti:d.prodotti.map((p:Product)=>p.gruppo_merceologico_id===result.id||String(p.gruppo_merceologico??"").toLocaleLowerCase("it")===result.oldName.toLocaleLowerCase("it")?{...p,gruppo_merceologico:result.name,gruppo_merceologico_id:result.id}:p)});
     setDoc(apply);if(baseline)setBaseline(JSON.stringify(apply(JSON.parse(baseline))));
-    if(result.editToken)setRenamedEditToken(result.editToken);
+    if(result.editToken)setEditToken(result.editToken);
     setDraftMessage(`Gruppo rinominato in ${result.updatedQuotes} preventivi. Prezzi e costi invariati.`);
   };
   // A change of family, line type or removal invalidates the agreed distribution.
@@ -705,6 +709,8 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
     }
   };
   async function save(mode: "revision" | "overwrite" = "revision",confirmed=false) {
+    // React batches equal errors. Bring the message back into view on every retry.
+    setSaveAttempt(n=>n+1);
     setError("");
     if(hasPendingLocalInput)return setError("Completa o annulla il nuovo gruppo prima di salvare il preventivo.");
     if (!doc.cliente?.trim()) return setError("Indicare il cliente");
@@ -738,7 +744,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
     }
     const missingModification=quoteModificationError(doc.prodotti);
     if(missingModification)return setError(missingModification);
-    if (!isNew && !changed && !isSavedDraft && !work.unrecorded) return setError("Nessuna modifica rilevata");
+    if (!hasSavableChanges) return setError("Nessuna modifica rilevata");
     if (copyingRef.current || savingRef.current || create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving) return;
     savingRef.current = true;
     try {
@@ -797,8 +803,8 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
         allowLeaveRef.current=true;
         navigate("/preventivi/"+result.id);
       }else if(mode === "overwrite"){
-        if(!data?.editToken) throw new Error("Riapri il preventivo prima di sovrascriverlo");
-        const result=await overwrite.mutateAsync({id:numericId,expectedToken:renamedEditToken??data.editToken,...payload});
+        if(!editToken) throw new Error("Riapri il preventivo prima di sovrascriverlo");
+        const result=await overwrite.mutateAsync({id:numericId,expectedToken:editToken,...payload});
         const persisted=JSON.parse(result.dataJson) as QuoteDocument;
         setDoc(persisted);
         setBaseline(JSON.stringify(persisted));
@@ -970,7 +976,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
           onCopyProductAndScaleLot={copyProduct}
           onMoveProductTo={moveProductTo}
           onRemoveProduct={removeProduct}
-          onGroupRenamed={groupRenamed} quoteEditToken={renamedEditToken??data?.editToken}
+          onGroupRenamed={groupRenamed} quoteEditToken={editToken}
           onCreateGroup={async(index,name)=>{
             try{
               const result=await createGroup.mutateAsync({name});
@@ -1046,13 +1052,13 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
                 className="flex h-9 items-center gap-1 rounded border border-emerald-600 px-2 font-medium text-emerald-700 disabled:opacity-40">
                 <FilePenLine size={16}/> <span className="save-caption">{draftSaving?"Salvataggio...":"Salva bozza"}</span>
               </button>
-              <button type="button" disabled={create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving || (!isNew && !changed && !isSavedDraft && !work.unrecorded)}
-                title={saveLabel} aria-label={saveLabel} className="col-span-2 flex h-9 w-full items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:opacity-40" onClick={()=>void save()}>
+              <button type="button" disabled={create.isPending || revise.isPending || overwrite.isPending || finalizeDraftMutation.isPending || draftSaving || !hasSavableChanges}
+                title={hasSavableChanges?saveLabel:"Nessuna modifica da salvare"} aria-label={saveLabel} className="col-span-2 flex h-9 w-full items-center justify-center gap-2 rounded bg-emerald-600 px-3 text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600" onClick={()=>void save()}>
                 <FilePlus2 size={16}/> <span className="save-caption">{saveLabel}</span>
               </button>
               {!isNew && !isSavedDraft && <button type="button"
-                disabled={overwrite.isPending || revise.isPending || draftSaving || (!changed && !work.unrecorded)}
-                title="Salva e sovrascrivi versione attuale" aria-label="Salva e sovrascrivi versione attuale" className="col-span-2 flex min-h-9 items-center justify-center gap-2 rounded bg-sky-700 px-2 py-1 text-xs text-white disabled:opacity-40"
+                disabled={overwrite.isPending || revise.isPending || draftSaving || !hasSavableChanges}
+                title={hasSavableChanges?"Salva e sovrascrivi versione attuale":"Nessuna modifica da salvare"} aria-label="Salva e sovrascrivi versione attuale" className="col-span-2 flex min-h-9 items-center justify-center gap-2 rounded bg-sky-700 px-2 py-1 text-xs text-white disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-600"
                 onClick={()=>void save("overwrite")}>
                 <Save size={16} className="shrink-0"/> <span className="save-caption">Sovrascrivi</span>
               </button>}
@@ -1292,7 +1298,7 @@ function PreventivoEditor({initialCopy,imageSourceId}:{initialCopy?:QuoteDocumen
             </label>
             <div className="flex min-w-0 flex-col gap-1 text-xs">
               <div className="flex min-h-7 items-center justify-between gap-1"><label htmlFor={"group-"+index} className="font-medium">Gruppo merceologico *</label>
-                <ProductGroupRename disabled={locked} group={groupsQuery.data?.find(g=>g.name===p.gruppo_merceologico)} onRenamed={groupRenamed} quoteId={isNew?undefined:numericId} quoteToken={renamedEditToken??data?.editToken}/></div>
+                <ProductGroupRename disabled={locked} group={groupsQuery.data?.find(g=>g.name===p.gruppo_merceologico)} onRenamed={groupRenamed} quoteId={isNew?undefined:numericId} quoteToken={editToken}/></div>
               <SearchableSelect id={"group-"+index} label="Gruppo merceologico *" disabled={locked} className={compactInputClass+" "+normalInputClass}
                 value={p.gruppo_merceologico??""} onChange={value=>updateProduct(index,"gruppo_merceologico",value)}
                 options={(groupsQuery.data??[]).map(g=>({value:g.name,label:g.name}))}/>

@@ -1907,3 +1907,63 @@ it.each(["nuovo","bozza","revisione","copia","wizard"])("Annulla senza salvare �
   expect(state.calls).toEqual([]);
   expect(state.data.dataJson).toBe(JSON.stringify(stored));
 });
+
+it.each(["overwrite","revision"])("scambio quantità a totale invariato · %s · conserva le righe in modifica dopo un aggiornamento in background",async mode=>{
+  const prodotti=[40,75].map((quantita,i)=>({...blankProduct(),quantita,descrizione:"Bandella "+(i+1),
+    codice:"ART-"+(i+1),gruppo_merceologico:"Bandelle",materiale_prodotto:"ferro",oggetto_modifica:["occhio"],
+    materiale_cad:1,trattamenti_cad:0.5,costo_lavoro:24}));
+  const stored=calculateQuote({...blankQuote(),numero_preventivo:"DDC90018/2026",stato_preventivo:"completo",lavoro_ore_totali:2,prodotti});
+  mount(stored,false,2);
+  fireEvent.click(await screen.findByRole("button",{name:"Modifica"}));
+  const overwrite=()=>screen.getByRole("button",{name:"Salva e sovrascrivi versione attuale"}) as HTMLButtonElement;
+  const revision=()=>screen.getByRole("button",{name:"Salva nuova versione"}) as HTMLButtonElement;
+  expect(overwrite().disabled).toBe(true);
+  const field=(i:number,top:boolean)=>document.getElementById("quote-product-"+i+"-quantita"+(top?"-top":"")) as HTMLInputElement;
+  fireEvent.change(field(0,true),{target:{value:"75"}});
+  // A new query result must not end editing or silently replace the write token.
+  state.data={...state.data,updatedAt:new Date()};
+  fireEvent.change(field(1,false),{target:{value:"40"}});
+  expect([field(0,false).value,field(1,true).value]).toEqual(["75","40"]);
+  expect(overwrite().disabled).toBe(false);
+  expect(revision().disabled).toBe(false);
+  fireEvent.click(mode==="overwrite"?overwrite():revision());
+  fireEvent.click(await screen.findByText("Ho finito"));
+  await waitFor(()=>expect(state.calls).toHaveLength(1));
+  const {path,input}=state.calls[0];
+  expect(path).toBe(mode==="overwrite"?"quote.update":"quote.saveRevision");
+  expect(input).toMatchObject(mode==="overwrite"?{id:123,expectedToken:"test-version"}:{sourceId:123});
+  const result=JSON.parse(input.dataJson);
+  expect(result.prodotti.map((p:any)=>[p.codice,p.quantita])).toEqual([["ART-1",75],["ART-2",40]]);
+  expect(result.totale_finale).toBeCloseTo(stored.totale_finale);
+  expect(result.prodotti[0].totale_finale).toBeCloseTo(stored.prodotti[1].totale_finale);
+});
+
+it("scambio quantità · ripresenta la stessa anomalia a ogni tentativo senza scrivere",async()=>{
+  mount({...blankQuote(),prodotti:[10,20].map(quantita=>({...blankProduct(),quantita,descrizione:"Bandella"}))},false,2);
+  fireEvent.click(await screen.findByRole("button",{name:"Modifica"}));
+  const fields=screen.getAllByLabelText("Quantità prima del codice");
+  fireEvent.change(fields[0],{target:{value:"20"}});
+  fireEvent.change(fields[1],{target:{value:"10"}});
+  const save=screen.getByRole("button",{name:"Salva e sovrascrivi versione attuale"});
+  fireEvent.click(save);
+  expect((await screen.findByRole("alert")).textContent).toContain("gruppo merceologico");
+  vi.mocked(Element.prototype.scrollIntoView).mockClear();
+  fireEvent.click(save);
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  expect(state.calls).toEqual([]);
+});
+
+it("scambio quantità · protegge la revisione di partenza se cambia il documento sul server",async()=>{
+  const prodotti=[40,75].map((quantita,i)=>({...blankProduct(),quantita,descrizione:"Bandella "+(i+1),
+    codice:"ART-"+(i+1),prodotto_di_serie:true,prezzo_serie:10}));
+  mount({...blankQuote(),prodotti,stato_preventivo:"completo"},false,2);
+  fireEvent.click(await screen.findByRole("button",{name:"Modifica"}));
+  const fields=screen.getAllByLabelText("Quantità prima del codice") as HTMLInputElement[];
+  fireEvent.change(fields[0],{target:{value:"75"}});
+  state.data={...state.data,editToken:"concurrent-version",client:"Cliente cambiato altrove"};
+  fireEvent.change(fields[1],{target:{value:"40"}});
+  fireEvent.click(screen.getByRole("button",{name:"Salva e sovrascrivi versione attuale"}));
+  fireEvent.click(await screen.findByText("Ho finito"));
+  await waitFor(()=>expect(state.calls).toHaveLength(1));
+  expect(state.calls[0].input).toMatchObject({expectedToken:"test-version",client:"Cliente prova"});
+});
