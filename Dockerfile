@@ -24,6 +24,9 @@ RUN npm ci --include=dev --include=optional --no-audit --no-fund --loglevel=verb
 
 COPY . .
 
+# Staging release gate: run complete repository checks before building the image.
+RUN npm run check && npm run test
+
 # Solo valori pubblici destinati al browser: NON passare segreti come ARG.
 # Su Render, le environment variables diventano build args omonimi.
 ARG VITE_APP_ID
@@ -47,6 +50,7 @@ ENV NODE_ENV=production
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/db/migrations ./db/migrations
 
 USER node
 EXPOSE 3000

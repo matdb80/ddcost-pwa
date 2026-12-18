@@ -1,0 +1,29 @@
+body button.dd-info {
+  box-sizing:border-box; display:inline-grid; place-items:center; flex:none;
+  width:18px; height:18px; min-width:18px; min-height:18px;
+  color:#075e56; background:#f0fdfa; border:1px solid #68b7ad;
+  padding:0; border-radius:50%; font:italic 700 14px/1 Georgia,serif;
+  cursor:help; vertical-align:middle; text-transform:none; letter-spacing:0;
+}
+.dd-info::before { content:"i"; }
+body button.dd-info:is(:hover,:focus-visible) {background:#075e56;color:white;outline:2px solid #99f6e4;outline-offset:1px}
+.dd-formula {margin-inline-start:.3rem}
+@supports (anchor-name: --dd) {
+  body .dd-peer {position:absolute; top:anchor(center); left:anchor(right); transform:translate(calc(-100% - 2px),-50%); z-index:2; margin:0; position-visibility:anchors-visible}
+  body .dd-peer[data-place="check"] {transform:translate(2px,-50%)}
+  body .dd-peer[data-place="select"] {transform:translate(calc(-100% - 18px),-50%)}
+  body [data-dd-anchor="field"] {padding-inline-end:22px!important}
+  body [data-dd-anchor="select"] {padding-inline-end:38px!important}
+  body [data-dd-anchor="label"] {padding-inline-end:22px!important}
+  body [data-dd-anchor="label"]:is(span,b,strong,a) {display:inline-block}
+  body [data-dd-anchor="check"] {margin-inline-end:22px}
+  .quote-row-inputs label>span[data-dd-anchor] {white-space:normal;overflow:visible}
+}
+@supports not (anchor-name: --dd) {
+  .dd-peer {margin-inline-start:3px; align-self:center}
+}
+@media print {body button.dd-info {display:none!important}}
+@supports (anchor-name: --dd) {
+  .quote-code-label button.dd-peer::after {content:none}
+  .dd-peer[data-place="label"] {line-height:1}
+}
